@@ -1,0 +1,18 @@
+{
+    "items": [
+        {
+            "itemId": "cf6f923c9ee",
+            "itemName": "Grand Champion's Falchion",
+            "rarity": "3",
+            "source": "9",
+            "customComment":  "Demo item"
+        },
+        {
+            "itemId": "88febc019e0",
+            "itemName": "Cassie Earring",
+            "rarity": "6",
+            "source": "17",
+            "customComment": "Demo item"
+        }
+    ]
+}

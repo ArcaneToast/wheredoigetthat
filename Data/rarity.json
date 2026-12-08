@@ -1,0 +1,39 @@
+{
+    "rarity": [
+        {
+            "id": "0",
+            "rarityName": "Inferior",
+            "colour": "#7E7E7E"
+        },
+        {
+            "id": "1",
+            "rarityName": "Average",
+            "colour": "#FFFFFF"
+        },
+        {
+            "id": "2",
+            "rarityName": "Good",
+            "colour": "#A8E066"
+        },
+        {
+            "id": "3",
+            "rarityName": "Excellent",
+            "colour": "#68A8E2"
+        },
+        {
+            "id": "4",
+            "rarityName": "Superb",
+            "colour": "#7234FF"
+        },
+        {
+            "id": "5",
+            "rarityName": "Legendary",
+            "colour": "#FFAE5C"
+        },
+        {
+            "id": "6",
+            "rarityName": "Artifact",
+            "colour": "#E268A8"
+        }
+    ]
+}

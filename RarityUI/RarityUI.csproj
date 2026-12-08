@@ -3,13 +3,12 @@
   <PropertyGroup>
     <Version>0.0.0.1</Version>
     <!-- Manifest fields (see https://github.com/goatcorp/DalamudPackager/blob/827d88dc/DalamudPackager/DalamudPackager.cs#L420) -->
-    <Author>your name here</Author>
-    <Name>Sample Plugin</Name>
-    <Punchline>A short one-liner that shows up in /xlplugins.</Punchline>
-    <Description>A brief overview of what your plugin does, highlighting its key features.
-This is shown when the user expands the plugin entry in /xlplugins.</Description>
-    <RepoUrl>https://github.com/goatcorp/SamplePlugin</RepoUrl>
-    <Tags>sample;plugin;goats</Tags>
+    <Author>arcanerain</Author>
+    <Name>Where Do I Get That?</Name>
+    <Punchline>What is this rare item and where do I find it?</Punchline>
+    <Description>Shows the source of items and a custom rarity in tooltips. Right click an item to view where the item comes from.</Description>
+    <RepoUrl>https://github.com/ArcaneToast/wheredoigetthat</RepoUrl>
+    <Tags>qol;items;information</Tags>
   </PropertyGroup>
 
   <ItemGroup>

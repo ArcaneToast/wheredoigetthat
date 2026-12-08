@@ -1,0 +1,96 @@
+{
+    "genericSources": [
+        {
+            "id": "-1",
+            "sourceName": "Other"
+        },
+        {
+            "id": "1",
+            "sourceName": "Quest"
+        },
+        {
+            "id": "2",
+            "sourceName": "Vendor"
+        },
+        {
+            "id": "3",
+            "sourceName": "Special Vendor"
+        },
+        {
+            "id": "4",
+            "sourceName": "Dungeon"
+        },
+        {
+            "id": "5",
+            "sourceName": "Trial"
+        },
+        {
+            "id": "6",
+            "sourceName": "Trial (Extreme)"
+        },
+        {
+            "id": "7",
+            "sourceName": "Crafted"
+        },
+        {
+            "id": "8",
+            "sourceName": "Raid"
+        },
+        {
+            "id": "9",
+            "sourceName": "Raid (Savage)"
+        },
+        {
+            "id": "10",
+            "sourceName": "Raid (Ultimate)"
+        },
+        {
+            "id": "11",
+            "sourceName": "Raid (Other)"
+        },
+        {
+            "id": "12", /* To be updated in 8.0 */
+            "sourceName": "Tomestone Exchange"
+        },
+        {
+            "id": "13",
+            "sourceName": "Season Gear"
+        },
+        {
+            "id": "14",
+            "sourceName": "Relic Quest"
+        },
+        {
+            "id": "15",
+            "sourceName": "Treasure Map"
+        },
+        {
+            "id": "16",
+            "sourceName": "Deep Dungeon"
+        },
+        {
+            "id": "17",
+            "sourceName": "Field Operation"
+        },
+        {
+            "id": "18",
+            "sourceName": "Achievement"
+        },
+        {
+            "id": "19", /* Awarded by GM */
+            "sourceName": "Community Event"
+        },
+        {
+            "id": "20", /* Collectors edition, preorder bonus, redeemed items etc */
+            "sourceName": "Promotional"
+        },
+        {
+            "id": "21",
+            "sourceName": "PvP"
+        },
+        {
+            "id": "22",
+            "sourceName": "Golden Saucer"
+        }
+    ]
+}
