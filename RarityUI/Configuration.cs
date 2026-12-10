@@ -4,6 +4,10 @@ using System;
 namespace RarityUI;
 
 [Serializable]
+/// <summary>
+/// Saved plugin settings (stored by Dalamud as JSON in the pluginConfigs folder).
+/// Add new user options here, then expose them in ConfigWindow. Still the sample template values for now.
+/// </summary>
 public class Configuration : IPluginConfiguration
 {
     public int Version { get; set; } = 0;

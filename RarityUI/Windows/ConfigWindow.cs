@@ -5,6 +5,10 @@ using Dalamud.Interface.Windowing;
 
 namespace RarityUI.Windows;
 
+/// <summary>
+/// Settings window, opened from the plugin installer's cog button.
+/// Still the sample template; will hold the plugin's options later.
+/// </summary>
 public class ConfigWindow : Window, IDisposable
 {
     private readonly Configuration configuration;

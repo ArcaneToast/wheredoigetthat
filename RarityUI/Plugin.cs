@@ -8,8 +8,13 @@ using RarityUI.Windows;
 
 namespace RarityUI;
 
+/// <summary>
+/// Plugin entry point. Dalamud creates this when the plugin loads and disposes it on unload.
+/// Owns the Dalamud services, the item data (EdbLookup) and the tooltip drawer (ItemTooltip).
+/// </summary>
 public sealed class Plugin : IDalamudPlugin
 {
+    // Dalamud services, injected automatically on load. Static so any class can use Plugin.Log, Plugin.GameGui etc.
     [PluginService] internal static IDalamudPluginInterface PluginInterface { get; private set; } = null!;
     [PluginService] internal static ITextureProvider TextureProvider { get; private set; } = null!;
     [PluginService] internal static ICommandManager CommandManager { get; private set; } = null!;
@@ -17,10 +22,15 @@ public sealed class Plugin : IDalamudPlugin
     [PluginService] internal static IPlayerState PlayerState { get; private set; } = null!;
     [PluginService] internal static IDataManager DataManager { get; private set; } = null!;
     [PluginService] internal static IPluginLog Log { get; private set; } = null!;
+    // GameGui gives us HoveredItem; AddonLifecycle lets us run code when the ItemDetail tooltip updates.
+    [PluginService] internal static IGameGui GameGui { get; private set; } = null!;
+    [PluginService] internal static IAddonLifecycle AddonLifecycle { get; private set; } = null!;
 
     private const string CommandName = "/pmycommand";
 
     public Configuration Configuration { get; init; }
+    public EdbLookup EdbLookup { get; init; }     // item id -> source / rarity data
+    public ItemTooltip ItemTooltip { get; init; } // draws the Source line on item tooltips
 
     public readonly WindowSystem WindowSystem = new("RarityUI");
     private ConfigWindow ConfigWindow { get; init; }
@@ -32,6 +42,11 @@ public sealed class Plugin : IDalamudPlugin
 
         // You might normally want to embed resources and load them from the manifest stream
         var goatImagePath = Path.Combine(PluginInterface.AssemblyLocation.Directory?.FullName!, "goat.png");
+
+        // Item data (copied next to the plugin dll into a Data folder at build time)
+        var dataDirectory = Path.Combine(PluginInterface.AssemblyLocation.Directory?.FullName!, "Data");
+        EdbLookup = new EdbLookup(dataDirectory);
+        ItemTooltip = new ItemTooltip(this);
 
         ConfigWindow = new ConfigWindow(this);
         MainWindow = new MainWindow(this, goatImagePath);
@@ -71,6 +86,7 @@ public sealed class Plugin : IDalamudPlugin
 
         ConfigWindow.Dispose();
         MainWindow.Dispose();
+        ItemTooltip.Dispose();
 
         CommandManager.RemoveHandler(CommandName);
     }

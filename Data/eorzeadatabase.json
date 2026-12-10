@@ -1,17 +1,24 @@
 {
     "items": [
         {
-            "itemId": "cf6f923c9ee",
+            "itemId": "49658",
             "itemName": "Grand Champion's Falchion",
             "rarity": "3",
             "source": "9",
-            "customComment":  "Demo item"
+            "customComment": "Demo item"
         },
         {
-            "itemId": "88febc019e0",
+            "itemId": "22973",
             "itemName": "Cassie Earring",
             "rarity": "6",
             "source": "17",
+            "customComment": "Demo item"
+        },
+        {
+            "itemId": "28304",
+            "itemName": "Ultimate Anarchy",
+            "rarity": "5",  
+            "source": "10",
             "customComment": "Demo item"
         }
     ]

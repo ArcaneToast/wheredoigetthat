@@ -9,6 +9,10 @@ using Lumina.Excel.Sheets;
 
 namespace RarityUI.Windows;
 
+/// <summary>
+/// Main plugin window, opened with /pmycommand.
+/// Still the sample template (goat picture); could become the wishlist or item source details window.
+/// </summary>
 public class MainWindow : Window, IDisposable
 {
     private readonly string goatImagePath;
