@@ -64,7 +64,7 @@ public class MainWindow : Window, IDisposable
         ImGui.Spacing();
 
         // ---- Acquisition details (placeholder)
-        ImGui.TextWrapped("to be implemented maybe with garland tools or something idk");
+        ImGui.TextWrapped("Comes from duty: to be implemented maybe with garland tools or something idk");
     }
 
     /// <summary>Icon on the left; name, Source • Rarity and description on the right.</summary>

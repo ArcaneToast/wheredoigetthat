@@ -11,12 +11,7 @@ using SeStringBuilder = Lumina.Text.SeStringBuilder;
 namespace RarityUI;
 
 /// <summary>
-/// Draws an extra line of text ("Source: ...") directly under the item name on the ItemDetail tooltip.
-/// Every node that sits below the name gets pushed down by the height of our text, and the tooltip background
-/// grows by the same amount. Before each tooltip refresh we put everything back exactly as we found it.
-///
-/// Settings: the "Show item source" and "Show rarity bar and frame" checkboxes (Configuration.ShowSourceLine /
-/// ShowRarityDecorations) are checked at the top of UpdateItemTooltip on every tooltip refresh.
+/// Adds our content to the game's item tooltip (the "ItemDetail" addon)
 /// </summary>
 public sealed unsafe class ItemTooltip : IDisposable
 {
@@ -42,12 +37,11 @@ public sealed unsafe class ItemTooltip : IDisposable
     // Rarity bar + bracket frame (KamiToolKit nodes).
     private readonly RarityDecorations decorations = new();
 
-    // DEBUG: set by /wdigt dump. The next tooltip refresh writes all its nodes to /xllog, then this resets.
-    public bool DumpNextTooltip { get; set; }
+    // Pushes game nodes down to make room for our content, and puts them back before each refresh.
+    private readonly TooltipLayout layout = new();
 
-    // What we moved/resized, so RestoreToNormal can undo it exactly.
-    private readonly List<(nint Node, float Y)> movedNodes = new();
-    private readonly List<(nint Node, ushort Height)> resizedNodes = new();
+    // DEBUG: set by "/wdigt dump". The next tooltip refresh writes all its nodes to /xllog, then this resets.
+    public bool DumpNextTooltip { get; set; }
 
     public ItemTooltip(Plugin plugin)
     {
@@ -72,7 +66,7 @@ public sealed unsafe class ItemTooltip : IDisposable
         }
     }
 
-    /// <summary>Runs just after the game has filled in the tooltip: add our Source line.</summary>
+    /// <summary>Runs just after the game has filled in the tooltip: add our content.</summary>
     private void OnPostRequestedUpdate(AddonEvent type, AddonArgs args)
     {
         try
@@ -89,36 +83,11 @@ public sealed unsafe class ItemTooltip : IDisposable
     private void OnPreFinalize(AddonEvent type, AddonArgs args)
     {
         // The addon (and our nodes with it) is about to be destroyed; forget the pointers.
-        movedNodes.Clear();
-        resizedNodes.Clear();
+        layout.Forget();
         decorations.DisposeNodes();
     }
 
-    // ---------------------------------------------------------------- drawing
-
-    /// <summary>Put every node we moved or resized back where the game had it.</summary>
-    public void RestoreToNormal(AtkUnitBase* itemTooltip)
-    {
-        foreach (var (node, y) in movedNodes)
-        {
-            var n = (AtkResNode*)node;
-            n->SetPositionFloat(n->X, y);
-        }
-
-        foreach (var (node, height) in resizedNodes)
-            ((AtkResNode*)node)->SetHeight(height);
-
-        movedNodes.Clear();
-        resizedNodes.Clear();
-
-        if (itemTooltip == null)
-            return;
-
-        var sourceNode = FindSourceNode(itemTooltip);
-        if (sourceNode != null)
-            sourceNode->AtkResNode.ToggleVisibility(false);
-        decorations.Hide();
-    }
+    // ---------------------------------------------------------------- main flow
 
     /// <summary>Called after the game has filled in the tooltip for the hovered item.</summary>
     public void OnItemTooltip(AtkUnitBase* itemTooltip)
@@ -134,19 +103,6 @@ public sealed unsafe class ItemTooltip : IDisposable
 
         var info = plugin.EdbLookup.Get(Plugin.GameGui.HoveredItem);
         UpdateItemTooltip(itemTooltip, info);
-    }
-
-    /// <summary>Builds the text shown on the tooltip. Change the wording or colours here.</summary>
-    private static byte[] BuildSourceText(ItemSourceInfo info)
-    {
-        // The whole "Source: <name>" line in cyan.
-        var bytes = new SeStringBuilder()
-            .PushColorRgba(SourceLineColour)
-            .Append($"Source: {info.SourceName}")
-            .PopColor()
-            .ToArray();
-
-        return [.. bytes, 0]; // the game reads text up to a null terminator
     }
 
     /// <summary>
@@ -226,11 +182,10 @@ public sealed unsafe class ItemTooltip : IDisposable
         var shift = overflow > 0 ? (ushort)MathF.Ceiling(overflow) : (ushort)0;
         if (shift > 0)
         {
-            var skip = new HashSet<nint>(decorations.NodeAddresses);
+            var skip = new HashSet<nint>(decorations.NodeAddresses); // our nodes: never pushed
             if (sourceNode != null)
                 skip.Add((nint)sourceNode);
-            PushNodesBelow(itemTooltip, nameNode, boxBottom, shift, skip);
-            GrowBackground(itemTooltip, shift);
+            layout.MakeRoom(itemTooltip, nameNode, boxBottom, shift, skip);
         }
 
         if (!showRarity)
@@ -243,62 +198,32 @@ public sealed unsafe class ItemTooltip : IDisposable
         decorations.UpdateFrame(tooltipWidth, header->Y + 2, header->Y + barY + RarityDecorations.BarHeight + 4, info.RarityColour);
     }
 
-    /// <summary>Grow the tooltip background (window frame) to fit what we pushed down.</summary>
-    private void GrowBackground(AtkUnitBase* itemTooltip, ushort shift)
+    /// <summary>Undo everything we did to the tooltip (called before each game refresh and on unload).</summary>
+    public void RestoreToNormal(AtkUnitBase* itemTooltip)
     {
-        var window = itemTooltip->WindowNode;
-        if (window == null)
+        layout.Restore();
+
+        if (itemTooltip == null)
             return;
 
-        Resize(&window->AtkResNode, (ushort)(window->AtkResNode.Height + shift));
-        if (window->Component != null)
-        {
-            var bg = window->Component->UldManager.SearchNodeById(2);
-            if (bg != null)
-                Resize(bg, window->AtkResNode.Height);
-        }
+        var sourceNode = FindSourceNode(itemTooltip);
+        if (sourceNode != null)
+            sourceNode->AtkResNode.ToggleVisibility(false);
+        decorations.Hide();
     }
 
-    /// <summary>
-    /// Walk up from the name node. At each level, any sibling that starts at or below the point where we
-    /// inserted space is moved down, and the container grows so nothing gets clipped.
-    /// </summary>
-    private void PushNodesBelow(AtkUnitBase* itemTooltip, AtkResNode* nameNode, float nameBottom, ushort shift, HashSet<nint> skip)
+    // ---------------------------------------------------------------- Source line
+
+    /// <summary>Builds the text shown on the tooltip. Change the wording or colours here.</summary>
+    private static byte[] BuildSourceText(ItemSourceInfo info)
     {
-        AtkResNode* current = nameNode;
-        var threshold = nameBottom; // in current->ParentNode's coordinates
+        var bytes = new SeStringBuilder()
+            .PushColorRgba(SourceLineColour)
+            .Append($"Source: {info.SourceName}")
+            .PopColor()
+            .ToArray();
 
-        while (current->ParentNode != null)
-        {
-            var parent = current->ParentNode;
-
-            for (var i = 0; i < itemTooltip->UldManager.NodeListCount; i++)
-            {
-                var n = itemTooltip->UldManager.NodeList[i];
-                if (n == null || n == current || skip.Contains((nint)n) || n->ParentNode != parent)
-                    continue;
-                if (n->Y + 0.5f < threshold)
-                    continue;
-
-                movedNodes.Add(((nint)n, n->Y));
-                n->SetPositionFloat(n->X, n->Y + shift);
-            }
-
-            // Grow this container if it has a real height (root/res nodes with 0 height don't clip).
-            if (parent->Height > 0 && parent->ParentNode != null)
-                Resize(parent, (ushort)(parent->Height + shift));
-
-            // One level up: the insertion point expressed in the grandparent's coordinates.
-            threshold = parent->Y + threshold;
-            current = parent;
-        }
-    }
-
-    /// <summary>Change a node's height and remember the old one for RestoreToNormal.</summary>
-    private void Resize(AtkResNode* node, ushort newHeight)
-    {
-        resizedNodes.Add(((nint)node, node->Height));
-        node->SetHeight(newHeight);
+        return [.. bytes, 0]; // the game reads text up to a null terminator
     }
 
     /// <summary>Find our text node in the tooltip, if we've already created it.</summary>

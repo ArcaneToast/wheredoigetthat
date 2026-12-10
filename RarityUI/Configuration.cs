@@ -11,8 +11,6 @@ namespace RarityUI;
 public class Configuration : IPluginConfiguration
 {
     public int Version { get; set; } = 0;
-
-    // Tooltip features. ItemTooltip reads these on every tooltip refresh, so changes apply on the next hover.
     public bool ShowSourceLine { get; set; } = true;        // cyan "Source: ..." line under the item name
     public bool ShowRarityDecorations { get; set; } = true; // rarity bar + bracket frame
 
