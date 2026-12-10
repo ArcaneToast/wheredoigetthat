@@ -5,14 +5,11 @@ A plugin for Dalamud that shows where items can be acquired and their rarity.
 <img width="394" height="204" alt="image" src="https://github.com/user-attachments/assets/d89cbdc6-6fe2-4d34-a0e4-d9d4190a9b93" />
 
 ## Purpose
+* Item tooltips will show a generic source for the item, assisting the player in identifying the type of content an item is from at a glance
+* Players can open a context menu by right clicking an item to view more detailed information on how to acquire said item, such as the duty required to obtain it
+* New item rarities beyond the standard game to highlight what's truly "rare"
 
-* Item source
-
-  * Item tooltips will show a generic source for the item which assists in knowing where an item is from at a glance
-  * Players can open a context menu by right clicking an item to view more detailed information on how to acquire said item
-* New item rarities
-
-### Items have the additional rarities;
+### Items have the additional rarities
 
   * Inferior
   * Average
@@ -22,11 +19,12 @@ A plugin for Dalamud that shows where items can be acquired and their rarity.
   * Legendary - Ultimate/ Very rare items
   * Artifact - Legacy/Ultra rare items
   
-  * Rarity will be colour coded as borders around item tooltips, and as an icon on item thumbnails in loot windows
+  Rarity will be colour coded as borders around item tooltips
+  Future: Coloured rarity icon on item thumbnails in loot windows + sound effect
 
-* Wishlist
+## Wishlist
 
-  * Players can wishlist items they see
+  Future: Players will be able to wishlist items
 
 
 ## Installation
