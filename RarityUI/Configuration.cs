@@ -3,19 +3,19 @@ using System;
 
 namespace RarityUI;
 
-[Serializable]
 /// <summary>
 /// Saved plugin settings (stored by Dalamud as JSON in the pluginConfigs folder).
-/// Add new user options here, then expose them in ConfigWindow. Still the sample template values for now.
+/// Add new user options here, then expose them in ConfigWindow.
 /// </summary>
+[Serializable]
 public class Configuration : IPluginConfiguration
 {
     public int Version { get; set; } = 0;
 
-    public bool IsConfigWindowMovable { get; set; } = true;
-    public bool SomePropertyToBeSavedAndWithADefault { get; set; } = true;
+    // Tooltip features. ItemTooltip reads these on every tooltip refresh, so changes apply on the next hover.
+    public bool ShowSourceLine { get; set; } = true;        // cyan "Source: ..." line under the item name
+    public bool ShowRarityDecorations { get; set; } = true; // rarity bar + bracket frame
 
-    // The below exists just to make saving less cumbersome
     public void Save()
     {
         Plugin.PluginInterface.SavePluginConfig(this);

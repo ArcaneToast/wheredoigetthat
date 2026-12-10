@@ -14,6 +14,9 @@ namespace RarityUI;
 /// Draws an extra line of text ("Source: ...") directly under the item name on the ItemDetail tooltip.
 /// Every node that sits below the name gets pushed down by the height of our text, and the tooltip background
 /// grows by the same amount. Before each tooltip refresh we put everything back exactly as we found it.
+///
+/// Settings: the "Show item source" and "Show rarity bar and frame" checkboxes (Configuration.ShowSourceLine /
+/// ShowRarityDecorations) are checked at the top of UpdateItemTooltip on every tooltip refresh.
 /// </summary>
 public sealed unsafe class ItemTooltip : IDisposable
 {
@@ -152,71 +155,92 @@ public sealed unsafe class ItemTooltip : IDisposable
     /// </summary>
     private void UpdateItemTooltip(AtkUnitBase* itemTooltip, ItemSourceInfo? info)
     {
-        var sourceNode = FindSourceNode(itemTooltip);
+        // ---- CONFIG CHECK: which parts to draw, from the settings window checkboxes (see Configuration.cs).
+        // Read on every refresh, so toggling a setting takes effect the next time an item is hovered.
+        // Nothing is drawn for items that aren't in eorzeadatabase.json (info == null).
+        var config = plugin.Configuration;
+        var showSource = info != null && config.ShowSourceLine;          // Check for setting "Show item source"
+        var showRarity = info != null && config.ShowRarityDecorations;   // Chedk for setting "Show rarity bar and frame"
 
-        if (info == null)
-        {
-            if (sourceNode != null)
-                sourceNode->AtkResNode.ToggleVisibility(false);
+        var sourceNode = FindSourceNode(itemTooltip);
+        if (!showSource && sourceNode != null)
+            sourceNode->AtkResNode.ToggleVisibility(false);
+        if (!showRarity)
             decorations.Hide();
+        if (!showSource && !showRarity)
             return;
-        }
 
         var nameNode = itemTooltip->GetNodeById(ItemNameNodeId);
         if (nameNode == null || nameNode->ParentNode == null)
             return;
         var header = nameNode->ParentNode;
 
-        if (sourceNode == null)
-        {
-            sourceNode = CreateSourceNode(itemTooltip, nameNode);
-            if (sourceNode == null)
-                return;
-        }
-        decorations.EnsureCreated(itemTooltip, header);
-
-        // ---- Source line: directly under the name's text (the name itself stays where the game put it)
-        sourceNode->AtkResNode.ToggleVisibility(true);
-        sourceNode->SetText(new ReadOnlySpan<byte>(BuildSourceText(info)));
-        sourceNode->ResizeNodeForCurrentText();
-
         // The name node is a tall box (room for 2-line names) with the text centred vertically in it,
-        // so measure the real text height.
+        // so measure the real text height. The name itself always stays where the game put it.
         ushort nameTextWidth = 0, nameTextHeight = 0;
         if (nameNode->Type == NodeType.Text)
             ((AtkTextNode*)nameNode)->GetTextDrawSize(&nameTextWidth, &nameTextHeight);
 
         var boxTop = nameNode->Y;
         var boxBottom = boxTop + nameNode->Height;
-        var sourceY = nameTextHeight > 0
-                          ? boxTop + (nameNode->Height - nameTextHeight) / 2f + nameTextHeight + Padding
-                          : boxBottom + Padding;
-        sourceNode->AtkResNode.SetPositionFloat(nameNode->X, sourceY);
-        var sourceBottom = sourceY + sourceNode->AtkResNode.Height;
+        var nameTextBottom = nameTextHeight > 0
+                                 ? boxTop + (nameNode->Height - nameTextHeight) / 2f + nameTextHeight
+                                 : boxBottom;
+
+        // Bottom of everything we've added so far (header coordinates).
+        var contentBottom = nameTextBottom;
+
+        // ---- Source line: directly under the name's text
+        if (showSource)
+        {
+            if (sourceNode == null)
+                sourceNode = CreateSourceNode(itemTooltip, nameNode);
+            if (sourceNode != null)
+            {
+                sourceNode->AtkResNode.ToggleVisibility(true);
+                // Always fully opaque. (Copying the name's colour picked up the tooltip's fade-in alpha if the
+                // node was created mid-fade, which made the whole line permanently dim.)
+                sourceNode->AtkResNode.Color = new ByteColor { R = 0xFF, G = 0xFF, B = 0xFF, A = 0xFF };
+                sourceNode->SetText(new ReadOnlySpan<byte>(BuildSourceText(info!)));
+                sourceNode->ResizeNodeForCurrentText();
+
+                var sourceY = nameTextBottom + Padding;
+                sourceNode->AtkResNode.SetPositionFloat(nameNode->X, sourceY);
+                contentBottom = sourceY + sourceNode->AtkResNode.Height;
+            }
+        }
+
+        // ---- Rarity bar position: under whichever is lower, our content or the item icon
+        var icon = itemTooltip->GetNodeById(ItemIconNodeId);
+        var barY = 0f;
+        if (showRarity)
+        {
+            decorations.EnsureCreated(itemTooltip, header);
+            var iconBottom = icon != null ? icon->Y + icon->Height : 0;
+            barY = MathF.Max(contentBottom, iconBottom) + BarGap;
+            contentBottom = barY + RarityDecorations.BarHeight + Padding;
+        }
 
         // ---- Make room: everything below the name box moves down by however much our content sticks out.
-        // Bar goes under whichever is lower, the Source line or the item icon.
-        var icon = itemTooltip->GetNodeById(ItemIconNodeId);
-        var iconBottom = icon != null ? icon->Y + icon->Height : 0;
-        var barY = MathF.Max(sourceBottom, iconBottom) + BarGap;
-        var barBottom = barY + RarityDecorations.BarHeight;
-
-        var overflow = barBottom + Padding - boxBottom;
+        var overflow = contentBottom - boxBottom;
         var shift = overflow > 0 ? (ushort)MathF.Ceiling(overflow) : (ushort)0;
         if (shift > 0)
         {
-            var skip = new HashSet<nint>(decorations.NodeAddresses) { (nint)sourceNode };
+            var skip = new HashSet<nint>(decorations.NodeAddresses);
+            if (sourceNode != null)
+                skip.Add((nint)sourceNode);
             PushNodesBelow(itemTooltip, nameNode, boxBottom, shift, skip);
             GrowBackground(itemTooltip, shift);
         }
 
-        // ---- Rarity bar: spans from the icon's left edge to the same margin on the right.
+        if (!showRarity)
+            return;
+
+        // ---- Rarity bar (spans from the icon's left edge to the same margin on the right) and bracket frame.
         var tooltipWidth = itemTooltip->WindowNode != null ? itemTooltip->WindowNode->AtkResNode.Width : header->Width;
         var barX = icon != null ? icon->X : nameNode->X;
-        decorations.UpdateBar(barX, barY, tooltipWidth - barX * 2, info.RarityTier, info.RarityColour);
-
-        // ---- Bracket frame around the header (root coordinates; the header container sits at header->Y).
-        decorations.UpdateFrame(tooltipWidth, header->Y + 2, header->Y + barBottom + 4, info.RarityColour);
+        decorations.UpdateBar(barX, barY, tooltipWidth - barX * 2, info!.RarityTier, info.RarityColour);
+        decorations.UpdateFrame(tooltipWidth, header->Y + 2, header->Y + barY + RarityDecorations.BarHeight + 4, info.RarityColour);
     }
 
     /// <summary>Grow the tooltip background (window frame) to fit what we pushed down.</summary>
@@ -304,7 +328,7 @@ public sealed unsafe class ItemTooltip : IDisposable
         node->AtkResNode.DrawFlags = 0;
         node->AtkResNode.SetWidth(50);
         node->AtkResNode.SetHeight(14);
-        node->AtkResNode.Color = nameNode->Color;
+        node->AtkResNode.Color = new ByteColor { R = 0xFF, G = 0xFF, B = 0xFF, A = 0xFF };
         node->TextColor = new ByteColor { R = 0xCC, G = 0xCC, B = 0xCC, A = 0xFF };
         node->EdgeColor = nameText != null ? nameText->EdgeColor : new ByteColor { R = 0, G = 0, B = 0, A = 0xFF };
         node->LineSpacing = 14;
