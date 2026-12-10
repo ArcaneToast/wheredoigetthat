@@ -12,7 +12,9 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Content Include="..\Data\goat.png">
+    <!-- Plugin icon: Dalamud shows a dev plugin's icon from images\icon.png next to the dll -->
+    <Content Include="..\Data\rarityui.png">
+      <Link>images\icon.png</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <Visible>false</Visible>
     </Content>

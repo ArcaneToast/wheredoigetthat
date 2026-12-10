@@ -27,6 +27,7 @@ public sealed class Plugin : IDalamudPlugin
     [PluginService] internal static IAddonLifecycle AddonLifecycle { get; private set; } = null!;
 
     private const string CommandName = "/pmycommand";
+    private const string DebugCommandName = "/wdigt"; // DEBUG: remove once tooltip layout is sorted
 
     public Configuration Configuration { get; init; }
     public EdbLookup EdbLookup { get; init; }     // item id -> source / rarity data
@@ -59,6 +60,11 @@ public sealed class Plugin : IDalamudPlugin
             HelpMessage = "A useful message to display in /xlhelp"
         });
 
+        CommandManager.AddHandler(DebugCommandName, new CommandInfo(OnDebugCommand)
+        {
+            HelpMessage = "Debug: '/wdigt dump' logs the next item tooltip's nodes to /xllog"
+        });
+
         // Tell the UI system that we want our windows to be drawn through the window system
         PluginInterface.UiBuilder.Draw += WindowSystem.Draw;
 
@@ -89,6 +95,7 @@ public sealed class Plugin : IDalamudPlugin
         ItemTooltip.Dispose();
 
         CommandManager.RemoveHandler(CommandName);
+        CommandManager.RemoveHandler(DebugCommandName);
     }
 
     private void OnCommand(string command, string args)
@@ -97,6 +104,16 @@ public sealed class Plugin : IDalamudPlugin
         MainWindow.Toggle();
     }
     
+    /// <summary>DEBUG: /wdigt dump arms a one-shot node dump for the next tooltip you hover.</summary>
+    private void OnDebugCommand(string command, string args)
+    {
+        if (args.Trim() == "dump")
+        {
+            ItemTooltip.DumpNextTooltip = true;
+            Log.Information("Hover an item: its tooltip nodes will be written to /xllog.");
+        }
+    }
+
     public void ToggleConfigUi() => ConfigWindow.Toggle();
     public void ToggleMainUi() => MainWindow.Toggle();
 }

@@ -17,20 +17,23 @@ namespace RarityUI;
 /// </summary>
 public sealed unsafe class ItemTooltip : IDisposable
 {
-    private const string AddonName = "ItemDetail";
+    // The game's internal name for the item tooltip window ("addon"), not this plugin's name.
+    private const string TooltipAddonName = "ItemDetail";
 
     private const uint SourceNodeId = 32613;
 
-    // ItemDetail's item name text node. Check with /xldata -> Addon Inspector -> ItemDetail if this ever moves.
-    private const uint ItemNameNodeId = 32;
+    private const uint ItemNameNodeId = 33;
 
     // Gap between the name and our line, and between our line and whatever was under the name.
     private const int Padding = 2;
 
     // Colour of the Source line (R, G, B, A from 0 to 1). Cyan = #00FFFF.
-    private static readonly Vector4 SourceLabelColour = new(0f, 1f, 1f, 1f);
+    private static readonly Vector4 SourceLineColour = new(0f, 1f, 1f, 1f);
 
     private readonly Plugin plugin;
+
+    // DEBUG: set by /wdigt dump. The next tooltip refresh writes all its nodes to /xllog, then this resets.
+    public bool DumpNextTooltip { get; set; }
 
     // What we moved/resized, so RestoreToNormal can undo it exactly.
     private readonly List<(nint Node, float Y)> movedNodes = new();
@@ -39,9 +42,9 @@ public sealed unsafe class ItemTooltip : IDisposable
     public ItemTooltip(Plugin plugin)
     {
         this.plugin = plugin;
-        Plugin.AddonLifecycle.RegisterListener(AddonEvent.PreRequestedUpdate, AddonName, OnPreRequestedUpdate);
-        Plugin.AddonLifecycle.RegisterListener(AddonEvent.PostRequestedUpdate, AddonName, OnPostRequestedUpdate);
-        Plugin.AddonLifecycle.RegisterListener(AddonEvent.PreFinalize, AddonName, OnPreFinalize);
+        Plugin.AddonLifecycle.RegisterListener(AddonEvent.PreRequestedUpdate, TooltipAddonName, OnPreRequestedUpdate);
+        Plugin.AddonLifecycle.RegisterListener(AddonEvent.PostRequestedUpdate, TooltipAddonName, OnPostRequestedUpdate);
+        Plugin.AddonLifecycle.RegisterListener(AddonEvent.PreFinalize, TooltipAddonName, OnPreFinalize);
     }
 
     // ---------------------------------------------------------------- lifecycle hooks
@@ -111,6 +114,12 @@ public sealed unsafe class ItemTooltip : IDisposable
         if (itemTooltip == null)
             return;
 
+        if (DumpNextTooltip)
+        {
+            DumpNextTooltip = false;
+            DumpNodes(itemTooltip);
+        }
+
         var info = plugin.EdbLookup.Get(Plugin.GameGui.HoveredItem);
         var text = info == null ? null : BuildSourceText(info);
 
@@ -120,12 +129,15 @@ public sealed unsafe class ItemTooltip : IDisposable
     /// <summary>Builds the text shown on the tooltip. Change the wording or colours here.</summary>
     private static byte[] BuildSourceText(ItemSourceInfo info)
     {
+        // The whole "Source: <name>" line in cyan.
         // Rarity will slot in here later, e.g. PushColorRgba with the colour from rarity.json.
-        return new SeStringBuilder()
-            .PushColorRgba(SourceLabelColour)
+        var bytes = new SeStringBuilder()
+            .PushColorRgba(SourceLineColour)
             .Append($"Source: {info.SourceName}")
             .PopColor()
             .ToArray();
+
+        return [.. bytes, 0]; // the game reads text up to a null terminator
     }
 
     /// <summary>Shows/hides our text node, positions it under the name and makes room for it.</summary>
@@ -153,17 +165,34 @@ public sealed unsafe class ItemTooltip : IDisposable
 
         // Set the text and let the node size itself to it.
         sourceNode->AtkResNode.ToggleVisibility(true);
-        sourceNode->SetText(text);
+        sourceNode->SetText(new ReadOnlySpan<byte>(text));
         sourceNode->ResizeNodeForCurrentText();
 
-        var nameBottom = nameNode->Y + nameNode->Height;
-        var shift = (ushort)(sourceNode->AtkResNode.Height + Padding);
+        // The name node is a tall box (room for 2-line names) with the text centred vertically in it.
+        // Measure the name's real text height so our line can sit directly under the text, not under the box.
+        ushort nameTextWidth = 0, nameTextHeight = 0;
+        if (nameNode->Type == NodeType.Text)
+            ((AtkTextNode*)nameNode)->GetTextDrawSize(&nameTextWidth, &nameTextHeight);
 
-        // Place our line directly under the name, left-aligned with it.
-        sourceNode->AtkResNode.SetPositionFloat(nameNode->X, nameBottom + Padding);
+        var boxTop = nameNode->Y;
+        var boxBottom = boxTop + nameNode->Height;
+        var sourceHeight = sourceNode->AtkResNode.Height;
 
-        // Push everything below the name down, at every level from the name's container up to the root.
-        PushNodesBelow(itemTooltip, nameNode, nameBottom, shift, (AtkResNode*)sourceNode);
+        // The name itself is left exactly where the game put it. Our line starts just under the name's text
+        // (inside the empty lower part of the box); if we can't measure the text, under the whole box.
+        var sourceY = nameTextHeight > 0
+                          ? boxTop + (nameNode->Height - nameTextHeight) / 2f + nameTextHeight + Padding
+                          : boxBottom + Padding;
+        sourceNode->AtkResNode.SetPositionFloat(nameNode->X, sourceY);
+
+        // Only push the rest of the tooltip down by however much our line sticks out below the name box.
+        var overflow = sourceY + sourceHeight - boxBottom;
+        var shift = overflow > 0 ? (ushort)MathF.Ceiling(overflow) : (ushort)0;
+        if (shift > 0)
+            PushNodesBelow(itemTooltip, nameNode, boxBottom, shift, (AtkResNode*)sourceNode);
+
+        if (shift == 0)
+            return;
 
         // Grow the tooltip background to fit.
         var window = itemTooltip->WindowNode;
@@ -269,12 +298,39 @@ public sealed unsafe class ItemTooltip : IDisposable
         return node;
     }
 
+    // ---------------------------------------------------------------- debug
+
+    /// <summary>DEBUG: log every node in the tooltip (id, type, parent, position, size, text) to /xllog.</summary>
+    private static void DumpNodes(AtkUnitBase* itemTooltip)
+    {
+        Plugin.Log.Information($"---- {TooltipAddonName} node dump ({itemTooltip->UldManager.NodeListCount} nodes) ----");
+        for (var i = 0; i < itemTooltip->UldManager.NodeListCount; i++)
+        {
+            var n = itemTooltip->UldManager.NodeList[i];
+            if (n == null)
+                continue;
+
+            var parentId = n->ParentNode == null ? 0 : n->ParentNode->NodeId;
+            var visible = n->NodeFlags.HasFlag(NodeFlags.Visible) ? "" : " [hidden]";
+            var text = "";
+            if (n->Type == NodeType.Text)
+            {
+                var t = (AtkTextNode*)n;
+                text = $" font={t->FontSize} text=\"{t->NodeText.ToString().Replace("\n", "\\n")}\"";
+            }
+
+            Plugin.Log.Information(
+                $"id={n->NodeId} type={n->Type} parent={parentId} x={n->X} y={n->Y} w={n->Width} h={n->Height}{visible}{text}");
+        }
+        Plugin.Log.Information("---- end of dump ----");
+    }
+
     // ---------------------------------------------------------------- cleanup
 
     /// <summary>On plugin unload: restore the tooltip and remove our node so the game isn't left with a dangling node.</summary>
     private void Cleanup()
     {
-        var atkUnitBase = (AtkUnitBase*)Plugin.GameGui.GetAddonByName(AddonName, 1).Address;
+        var atkUnitBase = (AtkUnitBase*)Plugin.GameGui.GetAddonByName(TooltipAddonName, 1).Address;
         if (atkUnitBase == null)
             return;
 
@@ -299,9 +355,9 @@ public sealed unsafe class ItemTooltip : IDisposable
 
     public void Dispose()
     {
-        Plugin.AddonLifecycle.UnregisterListener(AddonEvent.PreRequestedUpdate, AddonName, OnPreRequestedUpdate);
-        Plugin.AddonLifecycle.UnregisterListener(AddonEvent.PostRequestedUpdate, AddonName, OnPostRequestedUpdate);
-        Plugin.AddonLifecycle.UnregisterListener(AddonEvent.PreFinalize, AddonName, OnPreFinalize);
+        Plugin.AddonLifecycle.UnregisterListener(AddonEvent.PreRequestedUpdate, TooltipAddonName, OnPreRequestedUpdate);
+        Plugin.AddonLifecycle.UnregisterListener(AddonEvent.PostRequestedUpdate, TooltipAddonName, OnPostRequestedUpdate);
+        Plugin.AddonLifecycle.UnregisterListener(AddonEvent.PreFinalize, TooltipAddonName, OnPreFinalize);
         Cleanup();
     }
 }
