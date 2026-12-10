@@ -14,14 +14,16 @@ A plugin for Dalamud that shows where items can be acquired and their rarity.
 
 ### Items have the additional rarities;
 
-    * Inferior
-    * Average
-    * Good
-    * Excellent - Some efford needed
-    * Superb - Relics/High end content/ hard to acquire
-    * Legendary - Ultimate/ Very rare items
-    * Artifact - Legacy/Ultra rare items
+  * Inferior
+  * Average
+  * Good
+  * Excellent - Some efford needed
+  * Superb - Relics/High end content/ hard to acquire
+  * Legendary - Ultimate/ Very rare items
+  * Artifact - Legacy/Ultra rare items
+  
   * Rarity will be colour coded as borders around item tooltips, and as an icon on item thumbnails in loot windows
+
 * Wishlist
 
   * Players can wishlist items they see
@@ -35,3 +37,4 @@ TBA
 
 Based on the implementation of Price Insight
 
+eorzeadatabase updated for Patch 7.58
