@@ -12,6 +12,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- Native UI node helpers (rarity bar / frame on the tooltip) -->
+    <PackageReference Include="KamiToolKit" Version="3.0.45" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- Plugin icon: Dalamud shows a dev plugin's icon from images\icon.png next to the dll -->
     <Content Include="..\Data\rarityui.png">
       <Link>images\icon.png</Link>

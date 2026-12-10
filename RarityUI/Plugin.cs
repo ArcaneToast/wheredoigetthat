@@ -2,17 +2,21 @@ using Dalamud.Game.Command;
 using Dalamud.IoC;
 using Dalamud.Plugin;
 using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
 using Dalamud.Interface.Windowing;
 using Dalamud.Plugin.Services;
+using KamiToolKit;
 using RarityUI.Windows;
 
 namespace RarityUI;
 
 /// <summary>
-/// Plugin entry point. Dalamud creates this when the plugin loads and disposes it on unload.
+/// Plugin entry point. Dalamud creates this, awaits LoadAsync, and awaits DisposeAsync on unload.
+/// Async because KamiToolKit (used for the rarity shapes) must be initialised/disposed asynchronously.
 /// Owns the Dalamud services, the item data (EdbLookup) and the tooltip drawer (ItemTooltip).
 /// </summary>
-public sealed class Plugin : IDalamudPlugin
+public sealed class Plugin : IAsyncDalamudPlugin
 {
     // Dalamud services, injected automatically on load. Static so any class can use Plugin.Log, Plugin.GameGui etc.
     [PluginService] internal static IDalamudPluginInterface PluginInterface { get; private set; } = null!;
@@ -25,13 +29,15 @@ public sealed class Plugin : IDalamudPlugin
     // GameGui gives us HoveredItem; AddonLifecycle lets us run code when the ItemDetail tooltip updates.
     [PluginService] internal static IGameGui GameGui { get; private set; } = null!;
     [PluginService] internal static IAddonLifecycle AddonLifecycle { get; private set; } = null!;
+    // Framework lets us run cleanup on the game's main thread.
+    [PluginService] internal static IFramework Framework { get; private set; } = null!;
 
     private const string CommandName = "/pmycommand";
     private const string DebugCommandName = "/wdigt"; // DEBUG: remove once tooltip layout is sorted
 
     public Configuration Configuration { get; init; }
     public EdbLookup EdbLookup { get; init; }     // item id -> source / rarity data
-    public ItemTooltip ItemTooltip { get; init; } // draws the Source line on item tooltips
+    public ItemTooltip? ItemTooltip { get; private set; } // draws Source line + rarity shapes; created in LoadAsync
 
     public readonly WindowSystem WindowSystem = new("RarityUI");
     private ConfigWindow ConfigWindow { get; init; }
@@ -47,7 +53,6 @@ public sealed class Plugin : IDalamudPlugin
         // Item data (copied next to the plugin dll into a Data folder at build time)
         var dataDirectory = Path.Combine(PluginInterface.AssemblyLocation.Directory?.FullName!, "Data");
         EdbLookup = new EdbLookup(dataDirectory);
-        ItemTooltip = new ItemTooltip(this);
 
         ConfigWindow = new ConfigWindow(this);
         MainWindow = new MainWindow(this, goatImagePath);
@@ -81,7 +86,16 @@ public sealed class Plugin : IDalamudPlugin
         Log.Information($"===A cool log message from {PluginInterface.Manifest.Name}===");
     }
 
-    public void Dispose()
+    /// <summary>Runs after the constructor. KamiToolKit must be ready before ItemTooltip creates any nodes.</summary>
+    public async Task LoadAsync(CancellationToken cancellationToken)
+    {
+        await KamiToolKitLibrary.InitializeAsync(PluginInterface, "Where Do I Get That?");
+        cancellationToken.ThrowIfCancellationRequested();
+
+        ItemTooltip = new ItemTooltip(this);
+    }
+
+    public async ValueTask DisposeAsync()
     {
         // Unregister all actions to not leak anything during disposal of plugin
         PluginInterface.UiBuilder.Draw -= WindowSystem.Draw;
@@ -92,10 +106,14 @@ public sealed class Plugin : IDalamudPlugin
 
         ConfigWindow.Dispose();
         MainWindow.Dispose();
-        ItemTooltip.Dispose();
 
         CommandManager.RemoveHandler(CommandName);
         CommandManager.RemoveHandler(DebugCommandName);
+
+        // Removing our nodes touches the game's UI, so do it on the main thread, then shut KamiToolKit down.
+        if (ItemTooltip != null)
+            await Framework.RunOnFrameworkThread(ItemTooltip.Dispose);
+        await KamiToolKitLibrary.DisposeAsync();
     }
 
     private void OnCommand(string command, string args)
@@ -107,7 +125,7 @@ public sealed class Plugin : IDalamudPlugin
     /// <summary>DEBUG: /wdigt dump arms a one-shot node dump for the next tooltip you hover.</summary>
     private void OnDebugCommand(string command, string args)
     {
-        if (args.Trim() == "dump")
+        if (args.Trim() == "dump" && ItemTooltip != null)
         {
             ItemTooltip.DumpNextTooltip = true;
             Log.Information("Hover an item: its tooltip nodes will be written to /xllog.");
