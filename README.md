@@ -1,6 +1,7 @@
 # Where Do I Get That?
 
 A plugin for Dalamud that shows where items can be acquired and their rarity.
+
 <img width="394" height="204" alt="image" src="https://github.com/user-attachments/assets/d89cbdc6-6fe2-4d34-a0e4-d9d4190a9b93" />
 
 ## Purpose
