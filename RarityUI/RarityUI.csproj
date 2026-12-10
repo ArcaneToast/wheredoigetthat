@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Project Sdk="Dalamud.NET.Sdk/15.0.0">
   <PropertyGroup>
-    <Version>0.0.0.1</Version>
+    <Version>0.0.1.0</Version>
     <!-- Manifest fields (see https://github.com/goatcorp/DalamudPackager/blob/827d88dc/DalamudPackager/DalamudPackager.cs#L420) -->
     <Author>arcanerain</Author>
     <Name>Where Do I Get That?</Name>
@@ -10,6 +10,11 @@
     <RepoUrl>https://github.com/ArcaneToast/wheredoigetthat</RepoUrl>
     <Tags>qol;items;information</Tags>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Native UI node helpers (rarity bar / frame on the tooltip) -->
+    <PackageReference Include="KamiToolKit" Version="3.0.45" />
+  </ItemGroup>
 
   <ItemGroup>
     <!-- Plugin icon: Dalamud shows a dev plugin's icon from images\icon.png next to the dll -->

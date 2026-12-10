@@ -3,124 +3,128 @@ using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Textures;
 using Dalamud.Interface.Utility;
-using Dalamud.Interface.Utility.Raii;
 using Dalamud.Interface.Windowing;
 using Lumina.Excel.Sheets;
 
 namespace RarityUI.Windows;
 
 /// <summary>
-/// Main plugin window, opened with /pmycommand.
-/// Still the sample template (goat picture); could become the wishlist or item source details window.
+/// "Where Do I Get This?" window, opened from an item's right-click menu (see Plugin.OnContextMenuOpened).
 /// </summary>
 public class MainWindow : Window, IDisposable
 {
-    private readonly string goatImagePath;
-    private readonly Plugin plugin;
+    private const float IconSize = 96;
+    private const float NameFontScale = 1.6f;
+    private const float BarSegmentHeight = 6;
+    private const float BarPadding = 8;   // space around the segments inside the bar's background band
 
-    // We give this window a hidden ID using ##.
-    // The user will see "My Amazing Window" as window title,
-    // but for ImGui the ID is "My Amazing Window##With a hidden ID"
-    public MainWindow(Plugin plugin, string goatImagePath)
-        : base("My Amazing Window##With a hidden ID", ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse)
+    private static readonly Vector4 SourceColour = new(0f, 1f, 1f, 1f);            // same cyan as the tooltip
+    private static readonly Vector4 UnlitSegmentColour = new(0.25f, 0.25f, 0.25f, 1f);
+    private static readonly Vector4 BarBackgroundColour = new(0.12f, 0.13f, 0.2f, 1f);
+
+    private readonly Plugin plugin;
+    private uint itemId;   // base item id (no HQ/collectable offset); 0 = nothing selected yet
+    private bool isHq;
+
+    // "###" keeps the ImGui window ID constant even if the visible title changes.
+    public MainWindow(Plugin plugin) : base("Where Do I Get This?###WDIGTItemWindow")
     {
+        this.plugin = plugin;
         SizeConstraints = new WindowSizeConstraints
         {
-            MinimumSize = new Vector2(375, 330),
-            MaximumSize = new Vector2(float.MaxValue, float.MaxValue)
+            MinimumSize = new Vector2(500, 300),
+            MaximumSize = new Vector2(float.MaxValue, float.MaxValue),
         };
-
-        this.goatImagePath = goatImagePath;
-        this.plugin = plugin;
     }
 
     public void Dispose() { }
 
+    /// <summary>Show this item in the window and open it.</summary>
+    public void ShowItem(uint baseItemId, bool hq)
+    {
+        itemId = baseItemId;
+        isHq = hq;
+        IsOpen = true;
+    }
+
     public override void Draw()
     {
-        ImGui.Text($"The random config bool is {plugin.Configuration.SomePropertyToBeSavedAndWithADefault}");
-
-        if (ImGui.Button("Show Settings"))
+        if (itemId == 0 || !Plugin.DataManager.GetExcelSheet<Item>().TryGetRow(itemId, out var item))
         {
-            plugin.ToggleConfigUi();
+            ImGui.TextDisabled("Right-click an item and choose \"Where Do I Get This?\".");
+            return;
         }
 
+        var info = plugin.EdbLookup.Get(itemId); // null if the item isn't in eorzeadatabase.json
+        var scale = ImGuiHelpers.GlobalScale;
+
+        DrawHeader(item, info, scale);
+        ImGui.Spacing();
+        DrawRarityBar(info, scale);
         ImGui.Spacing();
 
-        // Normally a BeginChild() would have to be followed by an unconditional EndChild(),
-        // ImRaii takes care of this after the scope ends.
-        // This works for all ImGui functions that require specific handling, examples are BeginTable() or Indent().
-        using (var child = ImRaii.Child("SomeChildWithAScrollbar", Vector2.Zero, true))
+        // ---- Acquisition details (placeholder)
+        ImGui.TextWrapped("Comes from duty: to be implemented maybe with garland tools or something idk");
+    }
+
+    /// <summary>Icon on the left; name, Source • Rarity and description on the right.</summary>
+    private void DrawHeader(Item item, ItemSourceInfo? info, float scale)
+    {
+        var icon = Plugin.TextureProvider.GetFromGameIcon(new GameIconLookup(item.Icon, isHq)).GetWrapOrEmpty();
+        ImGui.Image(icon.Handle, new Vector2(IconSize, IconSize) * scale);
+
+        ImGui.SameLine();
+        ImGui.BeginGroup();
+
+        // Name, drawn larger than normal text.
+        ImGui.SetWindowFontScale(NameFontScale);
+        ImGui.TextUnformatted(item.Name.ExtractText() + (isHq ? " (HQ)" : ""));
+        ImGui.SetWindowFontScale(1f);
+
+        // "Source: X • Rarity" on one line, each part in its own colour.
+        ImGui.TextColored(SourceColour, $"Source: {info?.SourceName ?? "Unknown"}");
+        if (info is { RarityName.Length: > 0 })
         {
-            // Check if this child is drawing
-            if (child.Success)
-            {
-                ImGui.Text("Have a goat:");
-                var goatImage = Plugin.TextureProvider.GetFromFile(goatImagePath).GetWrapOrDefault();
-                if (goatImage != null)
-                {
-                    using (ImRaii.PushIndent(55f))
-                    {
-                        ImGui.Image(goatImage.Handle, goatImage.Size);
-                    }
-                }
-                else
-                {
-                    ImGui.Text("Image not found.");
-                }
-
-                ImGuiHelpers.ScaledDummy(20.0f);
-
-                // Example for other services that Dalamud provides.
-                // PlayerState provides a wrapper filled with information about the player character.
-
-                var playerState = Plugin.PlayerState;
-                if (!playerState.IsLoaded)
-                {
-                    ImGui.Text("Our local player is currently not logged in.");
-                    return;
-                }
-                
-                if (!playerState.ClassJob.IsValid)
-                {
-                    ImGui.Text("Our current job is currently not valid.");
-                    return;
-                }
-                
-                ImGui.AlignTextToFramePadding();
-                ImGui.Text($"Current job:");
-                
-                // Scaling hardcoded pixel values is important, as otherwise users with HUD scales above or below 100%
-                // won't be able to see everything.
-                ImGui.SameLine(120 * ImGuiHelpers.GlobalScale);
-                
-                // Get the icon id from a known offset + the class jobs id
-                var jobIconId = 62100 + playerState.ClassJob.RowId;
-                var iconTexture = Plugin.TextureProvider.GetFromGameIcon(new GameIconLookup(jobIconId)).GetWrapOrEmpty();
-                ImGui.Image(iconTexture.Handle, new Vector2(28, 28) * ImGuiHelpers.GlobalScale);
-                
-                ImGui.SameLine();
-                
-                // If you want to see the Macro representation of this SeString use `.ToMacroString()`
-                // More info about SeStrings: https://dalamud.dev/plugin-development/sestring/
-                ImGui.Text(playerState.ClassJob.Value.Abbreviation.ToString());
-                
-                ImGui.SameLine();
-                ImGui.Text($" [Level {playerState.Level}]");
-                
-                // Example for querying Lumina, getting the name of our current area.
-                var territoryId = Plugin.ClientState.TerritoryType;
-                if (Plugin.DataManager.GetExcelSheet<TerritoryType>().TryGetRow(territoryId, out var territoryRow))
-                {
-                    ImGui.Text($"Current location:");
-                    ImGui.SameLine(120 * ImGuiHelpers.GlobalScale);
-                    ImGui.Text(territoryRow.PlaceName.Value.Name.ToString());
-                }
-                else
-                {
-                    ImGui.Text("Invalid territory.");
-                }
-            }
+            ImGui.SameLine(0, 0);
+            ImGui.TextUnformatted(" • ");
+            ImGui.SameLine(0, 0);
+            ImGui.TextColored(info.RarityColour, info.RarityName);
         }
+
+        // In-game description (plain text; game formatting codes stripped).
+        ImGui.Spacing();
+        ImGui.PushTextWrapPos(0); // wrap at the window's right edge
+        ImGui.TextUnformatted(item.Description.ExtractText());
+        ImGui.PopTextWrapPos();
+
+        ImGui.EndGroup();
+    }
+
+    /// <summary>Full-width band with 7 segments; tier N lights N+1 segments in the rarity colour.</summary>
+    private static void DrawRarityBar(ItemSourceInfo? info, float scale)
+    {
+        var drawList = ImGui.GetWindowDrawList();
+        var start = ImGui.GetCursorScreenPos();
+        var width = ImGui.GetContentRegionAvail().X;
+        var padding = BarPadding * scale;
+        var bandHeight = BarSegmentHeight * scale + padding * 2;
+
+        // Background band
+        drawList.AddRectFilled(start, start + new Vector2(width, bandHeight), ImGui.GetColorU32(BarBackgroundColour));
+
+        // Segments
+        const int count = RarityDecorations.SegmentCount;
+        var gap = padding;
+        var segmentWidth = (width - padding * 2 - gap * (count - 1)) / count;
+        for (var i = 0; i < count; i++)
+        {
+            var lit = info != null && i <= info.RarityTier;
+            var colour = lit ? info!.RarityColour : UnlitSegmentColour;
+            var min = start + new Vector2(padding + i * (segmentWidth + gap), padding);
+            drawList.AddRectFilled(min, min + new Vector2(segmentWidth, BarSegmentHeight * scale), ImGui.GetColorU32(colour));
+        }
+
+        // Reserve the space we just drew into so the next ImGui item goes below it.
+        ImGui.Dummy(new Vector2(width, bandHeight));
     }
 }

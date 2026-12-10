@@ -91,6 +91,26 @@
         {
             "id": "22",
             "sourceName": "Golden Saucer"
+        },
+        {
+            "id": "23",
+            "sourceName": "Gathered"
+        },
+        {
+            "id": "24",
+            "sourceName": "Retainer Venture"
+        },
+        {
+            "id": "25",
+            "sourceName": "FATE"
+        },
+        {
+            "id": "26",
+            "sourceName": "Moogle Treasure Trove"
+        },
+        {
+            "id": "27",
+            "sourceName": "V&C Dungeon"
         }
     ]
 }

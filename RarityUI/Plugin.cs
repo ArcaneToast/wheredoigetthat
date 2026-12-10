@@ -2,115 +2,122 @@ using Dalamud.Game.Command;
 using Dalamud.IoC;
 using Dalamud.Plugin;
 using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
 using Dalamud.Interface.Windowing;
 using Dalamud.Plugin.Services;
+using KamiToolKit;
 using RarityUI.Windows;
 
 namespace RarityUI;
 
 /// <summary>
-/// Plugin entry point. Dalamud creates this when the plugin loads and disposes it on unload.
-/// Owns the Dalamud services, the item data (EdbLookup) and the tooltip drawer (ItemTooltip).
+/// Plugin entry point. Dalamud creates this, awaits LoadAsync, and awaits DisposeAsync on unload.
+/// Async because KamiToolKit (used for the rarity shapes) must be initialised/disposed asynchronously.
+/// Owns the Dalamud services, the item data (EdbLookup), the tooltip drawer (ItemTooltip),
+/// the right-click menu entry (ItemContextMenu) and the windows.
 /// </summary>
-public sealed class Plugin : IDalamudPlugin
+public sealed class Plugin : IAsyncDalamudPlugin
 {
     // Dalamud services, injected automatically on load. Static so any class can use Plugin.Log, Plugin.GameGui etc.
     [PluginService] internal static IDalamudPluginInterface PluginInterface { get; private set; } = null!;
     [PluginService] internal static ITextureProvider TextureProvider { get; private set; } = null!;
     [PluginService] internal static ICommandManager CommandManager { get; private set; } = null!;
-    [PluginService] internal static IClientState ClientState { get; private set; } = null!;
-    [PluginService] internal static IPlayerState PlayerState { get; private set; } = null!;
     [PluginService] internal static IDataManager DataManager { get; private set; } = null!;
     [PluginService] internal static IPluginLog Log { get; private set; } = null!;
     // GameGui gives us HoveredItem; AddonLifecycle lets us run code when the ItemDetail tooltip updates.
     [PluginService] internal static IGameGui GameGui { get; private set; } = null!;
     [PluginService] internal static IAddonLifecycle AddonLifecycle { get; private set; } = null!;
+    // Framework lets us run cleanup on the game's main thread.
+    [PluginService] internal static IFramework Framework { get; private set; } = null!;
+    // ContextMenu lets us add "Where Do I Get This?" to item right-click menus.
+    [PluginService] internal static IContextMenu ContextMenu { get; private set; } = null!;
 
-    private const string CommandName = "/pmycommand";
-    private const string DebugCommandName = "/wdigt"; // DEBUG: remove once tooltip layout is sorted
+    private const string CommandName = "/wdigt";
 
     public Configuration Configuration { get; init; }
-    public EdbLookup EdbLookup { get; init; }     // item id -> source / rarity data
-    public ItemTooltip ItemTooltip { get; init; } // draws the Source line on item tooltips
+    public EdbLookup EdbLookup { get; init; }             // item id -> source / rarity data
+    public ItemTooltip? ItemTooltip { get; private set; } // draws Source line + rarity shapes; created in LoadAsync
 
     public readonly WindowSystem WindowSystem = new("RarityUI");
     private ConfigWindow ConfigWindow { get; init; }
     private MainWindow MainWindow { get; init; }
+    private ItemContextMenu ItemContextMenu { get; init; }
 
     public Plugin()
     {
         Configuration = PluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
 
-        // You might normally want to embed resources and load them from the manifest stream
-        var goatImagePath = Path.Combine(PluginInterface.AssemblyLocation.Directory?.FullName!, "goat.png");
-
         // Item data (copied next to the plugin dll into a Data folder at build time)
         var dataDirectory = Path.Combine(PluginInterface.AssemblyLocation.Directory?.FullName!, "Data");
         EdbLookup = new EdbLookup(dataDirectory);
-        ItemTooltip = new ItemTooltip(this);
 
         ConfigWindow = new ConfigWindow(this);
-        MainWindow = new MainWindow(this, goatImagePath);
-
+        MainWindow = new MainWindow(this);
         WindowSystem.AddWindow(ConfigWindow);
         WindowSystem.AddWindow(MainWindow);
 
+        // "Where Do I Get This?" on item right-click menus, opening MainWindow
+        ItemContextMenu = new ItemContextMenu(MainWindow);
+
         CommandManager.AddHandler(CommandName, new CommandInfo(OnCommand)
         {
-            HelpMessage = "A useful message to display in /xlhelp"
+            HelpMessage = "Open the item window. '/wdigt config' opens settings, '/wdigt dump' logs the next tooltip's nodes to /xllog."
         });
 
-        CommandManager.AddHandler(DebugCommandName, new CommandInfo(OnDebugCommand)
-        {
-            HelpMessage = "Debug: '/wdigt dump' logs the next item tooltip's nodes to /xllog"
-        });
-
-        // Tell the UI system that we want our windows to be drawn through the window system
+        // Draw our windows, and hook up the buttons on this plugin's entry in the plugin installer
         PluginInterface.UiBuilder.Draw += WindowSystem.Draw;
-
-        // This adds a button to the plugin installer entry of this plugin which allows
-        // toggling the display status of the configuration ui
         PluginInterface.UiBuilder.OpenConfigUi += ToggleConfigUi;
-
-        // Adds another button doing the same but for the main ui of the plugin
         PluginInterface.UiBuilder.OpenMainUi += ToggleMainUi;
-
-        // Add a simple message to the log with level set to information
-        // Use /xllog to open the log window in-game
-        // Example Output: 00:57:54.959 | INF | [RarityUI] ===A cool log message from RarityUI===
-        Log.Information($"===A cool log message from {PluginInterface.Manifest.Name}===");
     }
 
-    public void Dispose()
+    /// <summary>Runs after the constructor. KamiToolKit must be ready before ItemTooltip creates any nodes.</summary>
+    public async Task LoadAsync(CancellationToken cancellationToken)
     {
-        // Unregister all actions to not leak anything during disposal of plugin
+        await KamiToolKitLibrary.InitializeAsync(PluginInterface, "Where Do I Get That?");
+        cancellationToken.ThrowIfCancellationRequested();
+
+        ItemTooltip = new ItemTooltip(this);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        // Unregister everything so nothing leaks after the plugin unloads
         PluginInterface.UiBuilder.Draw -= WindowSystem.Draw;
         PluginInterface.UiBuilder.OpenConfigUi -= ToggleConfigUi;
         PluginInterface.UiBuilder.OpenMainUi -= ToggleMainUi;
-        
-        WindowSystem.RemoveAllWindows();
+        CommandManager.RemoveHandler(CommandName);
+        ItemContextMenu.Dispose();
 
+        WindowSystem.RemoveAllWindows();
         ConfigWindow.Dispose();
         MainWindow.Dispose();
-        ItemTooltip.Dispose();
 
-        CommandManager.RemoveHandler(CommandName);
-        CommandManager.RemoveHandler(DebugCommandName);
+        // Removing our nodes touches the game's UI, so do it on the main thread, then shut KamiToolKit down.
+        if (ItemTooltip != null)
+            await Framework.RunOnFrameworkThread(ItemTooltip.Dispose);
+        await KamiToolKitLibrary.DisposeAsync();
     }
 
+    /// <summary>/wdigt toggles the item window; "config" toggles settings; "dump" arms a one-shot tooltip node dump.</summary>
     private void OnCommand(string command, string args)
     {
-        // In response to the slash command, toggle the display status of our main ui
-        MainWindow.Toggle();
-    }
-    
-    /// <summary>DEBUG: /wdigt dump arms a one-shot node dump for the next tooltip you hover.</summary>
-    private void OnDebugCommand(string command, string args)
-    {
-        if (args.Trim() == "dump")
+        switch (args.Trim().ToLowerInvariant())
         {
-            ItemTooltip.DumpNextTooltip = true;
-            Log.Information("Hover an item: its tooltip nodes will be written to /xllog.");
+            case "config":
+                ToggleConfigUi();
+                break;
+
+            case "dump":
+                if (ItemTooltip == null)
+                    return;
+                ItemTooltip.DumpNextTooltip = true;
+                Log.Information("Hover an item: its tooltip nodes will be written to /xllog.");
+                break;
+
+            default:
+                ToggleMainUi();
+                break;
         }
     }
 

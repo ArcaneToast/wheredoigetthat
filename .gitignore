@@ -2,3 +2,7 @@
 obj/
 bin/
 *.user
+
+# Database backups (made before every edit)
+Tools/backups/
+Data/eorzeadatabase_backup.json

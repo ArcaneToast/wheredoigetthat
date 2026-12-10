@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
+using System.Numerics;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -12,7 +14,8 @@ public sealed record ItemSourceInfo(
     string ItemName,
     string SourceName,
     string RarityName,
-    string RarityColour,
+    int RarityTier,        // 0 = Inferior ... 6 = Artifact (the id in rarity.json)
+    Vector4 RarityColour,  // RGBA 0-1, parsed from rarity.json's hex colour
     string? Comment);
 
 /// <summary>
@@ -58,7 +61,8 @@ public sealed class EdbLookup
                 item.ItemName ?? "",
                 sourceName,
                 rarity?.RarityName ?? "",
-                rarity?.Colour ?? "#FFFFFF",
+                int.TryParse(item.Rarity, out var tier) ? tier : 0,
+                ParseHexColour(rarity?.Colour),
                 item.CustomComment);
         }
 
@@ -79,6 +83,17 @@ public sealed class EdbLookup
             return null;
 
         return items.GetValueOrDefault((uint)(hoveredItem % 500_000));
+    }
+
+    /// <summary>"#RRGGBB" -> RGBA (0-1). Falls back to white if missing or malformed.</summary>
+    private static Vector4 ParseHexColour(string? hex)
+    {
+        if (hex is { Length: 7 } && hex[0] == '#' &&
+            uint.TryParse(hex.AsSpan(1), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var rgb))
+        {
+            return new Vector4(((rgb >> 16) & 0xFF) / 255f, ((rgb >> 8) & 0xFF) / 255f, (rgb & 0xFF) / 255f, 1f);
+        }
+        return Vector4.One;
     }
 
     /// <summary>Deserialize one JSON file; logs and returns null if it's missing or malformed.</summary>

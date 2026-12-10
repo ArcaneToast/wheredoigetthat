@@ -1,5 +1,4 @@
 using System;
-using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Windowing;
 
@@ -7,57 +6,48 @@ namespace RarityUI.Windows;
 
 /// <summary>
 /// Settings window, opened from the plugin installer's cog button.
-/// Still the sample template; will hold the plugin's options later.
+/// Each checkbox saves immediately; the tooltip picks the change up the next time you hover an item.
 /// </summary>
 public class ConfigWindow : Window, IDisposable
 {
     private readonly Configuration configuration;
 
-    // We give this window a constant ID using ###.
-    // This allows for labels to be dynamic, like "{FPS Counter}fps###XYZ counter window",
-    // and the window ID will always be "###XYZ counter window" for ImGui
-    public ConfigWindow(Plugin plugin) : base("A Wonderful Configuration Window###With a constant ID")
+    // "###" keeps the ImGui window ID constant even if the visible title changes.
+    public ConfigWindow(Plugin plugin) : base("Where Do I Get That? Settings###RarityUIConfig")
     {
-        Flags = ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoScrollbar |
-                ImGuiWindowFlags.NoScrollWithMouse;
-
-        Size = new Vector2(232, 90);
-        SizeCondition = ImGuiCond.Always;
-
+        Flags = ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.AlwaysAutoResize;
         configuration = plugin.Configuration;
     }
 
     public void Dispose() { }
 
-    public override void PreDraw()
-    {
-        // Flags must be added or removed before Draw() is being called, or they won't apply
-        if (configuration.IsConfigWindowMovable)
-        {
-            Flags &= ~ImGuiWindowFlags.NoMove;
-        }
-        else
-        {
-            Flags |= ImGuiWindowFlags.NoMove;
-        }
-    }
-
     public override void Draw()
     {
-        // Can't ref a property, so use a local copy
-        var configValue = configuration.SomePropertyToBeSavedAndWithADefault;
-        if (ImGui.Checkbox("Random Config Bool", ref configValue))
-        {
-            configuration.SomePropertyToBeSavedAndWithADefault = configValue;
-            // Can save immediately on change if you don't want to provide a "Save and Close" button
-            configuration.Save();
-        }
+        ImGui.TextUnformatted("Item tooltips");
+        ImGui.Separator();
 
-        var movable = configuration.IsConfigWindowMovable;
-        if (ImGui.Checkbox("Movable Config Window", ref movable))
+        var showSource = configuration.ShowSourceLine;
+        if (ImGui.Checkbox("Show item source", ref showSource))
         {
-            configuration.IsConfigWindowMovable = movable;
+            configuration.ShowSourceLine = showSource;
             configuration.Save();
         }
+        HelpText("Adds a line under the item name saying where the item comes from.");
+
+        var showRarity = configuration.ShowRarityDecorations;
+        if (ImGui.Checkbox("Show rarity bar and frame", ref showRarity))
+        {
+            configuration.ShowRarityDecorations = showRarity;
+            configuration.Save();
+        }
+        HelpText("Adds a rarity-coloured bar and bracket frame to the tooltip header.");
+    }
+
+    private static void HelpText(string text)
+    {
+        ImGui.SameLine();
+        ImGui.TextDisabled("(?)");
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip(text);
     }
 }
