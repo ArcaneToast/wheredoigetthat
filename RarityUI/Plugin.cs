@@ -32,12 +32,16 @@ public sealed class Plugin : IAsyncDalamudPlugin
     [PluginService] internal static IFramework Framework { get; private set; } = null!;
     // ContextMenu lets us add "Where Do I Get This?" to item right-click menus.
     [PluginService] internal static IContextMenu ContextMenu { get; private set; } = null!;
+    // GameConfig lets us read the game's sound settings (Master / System Sounds volume) for the loot sound.
+    [PluginService] internal static IGameConfig GameConfig { get; private set; } = null!;
 
     private const string CommandName = "/wdigt";
 
     public Configuration Configuration { get; init; }
     public EdbLookup EdbLookup { get; init; }             // item id -> source / rarity data
     public ItemTooltip? ItemTooltip { get; private set; } // draws Source line + rarity shapes; created in LoadAsync
+    public LootSound LootSound { get; init; }             // plays Data/*.ogg at the game's System Sounds volume
+    public LootWindow? LootWindow { get; private set; }   // rarity brackets around loot window item icons; created in LoadAsync
 
     public readonly WindowSystem WindowSystem = new("RarityUI");
     private ConfigWindow ConfigWindow { get; init; }
@@ -51,6 +55,7 @@ public sealed class Plugin : IAsyncDalamudPlugin
         // Item data (copied next to the plugin dll into a Data folder at build time)
         var dataDirectory = Path.Combine(PluginInterface.AssemblyLocation.Directory?.FullName!, "Data");
         EdbLookup = new EdbLookup(dataDirectory);
+        LootSound = new LootSound(dataDirectory);
 
         ConfigWindow = new ConfigWindow(this);
         MainWindow = new MainWindow(this);
@@ -62,7 +67,7 @@ public sealed class Plugin : IAsyncDalamudPlugin
 
         CommandManager.AddHandler(CommandName, new CommandInfo(OnCommand)
         {
-            HelpMessage = "Open the item window. '/wdigt config' opens settings, '/wdigt dump' logs the next tooltip's nodes to /xllog."
+            HelpMessage = "Open the item window. '/wdigt config' opens settings, '/wdigt dump' logs the next tooltip's nodes to /xllog, '/wdigt dumploot' does the same for the loot window."
         });
 
         // Draw our windows, and hook up the buttons on this plugin's entry in the plugin installer
@@ -78,6 +83,7 @@ public sealed class Plugin : IAsyncDalamudPlugin
         cancellationToken.ThrowIfCancellationRequested();
 
         ItemTooltip = new ItemTooltip(this);
+        LootWindow = new LootWindow(this, LootSound);
     }
 
     public async ValueTask DisposeAsync()
@@ -96,10 +102,13 @@ public sealed class Plugin : IAsyncDalamudPlugin
         // Removing our nodes touches the game's UI, so do it on the main thread, then shut KamiToolKit down.
         if (ItemTooltip != null)
             await Framework.RunOnFrameworkThread(ItemTooltip.Dispose);
+        if (LootWindow != null)
+            await Framework.RunOnFrameworkThread(LootWindow.Dispose);
+        LootSound.Dispose();
         await KamiToolKitLibrary.DisposeAsync();
     }
 
-    /// <summary>/wdigt toggles the item window; "config" toggles settings; "dump" arms a one-shot tooltip node dump.</summary>
+    /// <summary>/wdigt toggles the item window; "config" toggles settings; "dump" / "dumploot" arm a one-shot node dump of the tooltip / loot window.</summary>
     private void OnCommand(string command, string args)
     {
         switch (args.Trim().ToLowerInvariant())
@@ -113,6 +122,13 @@ public sealed class Plugin : IAsyncDalamudPlugin
                     return;
                 ItemTooltip.DumpNextTooltip = true;
                 Log.Information("Hover an item: its tooltip nodes will be written to /xllog.");
+                break;
+
+            case "dumploot":
+                if (LootWindow == null)
+                    return;
+                LootWindow.DumpNextUpdate = true;
+                Log.Information("Open a treasure coffer: the loot window's rows will be written to /xllog.");
                 break;
 
             default:

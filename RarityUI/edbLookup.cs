@@ -34,6 +34,9 @@ public sealed class EdbLookup
     // All items, keyed by base item id. Filled once in the constructor, read on every hover.
     private readonly Dictionary<uint, ItemSourceInfo> items = new();
 
+    // Rarity tier id by name from rarity.json (case-insensitive), e.g. "Superb" -> its id.
+    private readonly Dictionary<string, int> rarityTiersByName = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>Reads the three JSON files from dataDirectory and joins them into the items dictionary.</summary>
     public EdbLookup(string dataDirectory)
     {
@@ -43,7 +46,11 @@ public sealed class EdbLookup
 
         var rarities = new Dictionary<string, RarityEntry>();
         foreach (var r in Read<RarityFile>(dataDirectory, "rarity.json")?.Rarity ?? [])
+        {
             rarities[r.Id] = r;
+            if (int.TryParse(r.Id, out var tierId))
+                rarityTiersByName[r.RarityName] = tierId;
+        }
 
         foreach (var item in Read<EdbFile>(dataDirectory, "eorzeadatabase.json")?.Items ?? [])
         {
@@ -84,6 +91,10 @@ public sealed class EdbLookup
 
         return items.GetValueOrDefault((uint)(hoveredItem % 500_000));
     }
+
+    /// <summary>Tier id of a rarity by its name in rarity.json (e.g. "Superb"), or null if there's no such rarity.</summary>
+    public int? GetRarityTier(string rarityName)
+        => rarityTiersByName.TryGetValue(rarityName, out var tier) ? tier : null;
 
     /// <summary>"#RRGGBB" -> RGBA (0-1). Falls back to white if missing or malformed.</summary>
     private static Vector4 ParseHexColour(string? hex)
