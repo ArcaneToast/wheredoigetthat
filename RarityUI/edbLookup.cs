@@ -10,13 +10,10 @@ namespace RarityUI;
 
 /// <summary>Everything the tooltip needs to know about one item, resolved from the Data/*.json files.</summary>
 public sealed record ItemSourceInfo(
-    uint ItemId,
-    string ItemName, // Potentially redundant with GameGui.HoveredItem providing native item info but that's a future me problem
     string SourceName,
     string RarityName,
     int RarityTier,        // 0 = Inferior ... 6 = Artifact (the id in rarity.json)
-    Vector4 RarityColour,  // RGBA 0-1, parsed from rarity.json's hex colour
-    string? Comment);
+    Vector4 RarityColour); // RGBA 0-1, parsed from rarity.json's hex colour
 
 /// <summary>
 /// Loads eorzeadatabase.json, genericsources.json and rarity.json once on startup
@@ -34,6 +31,9 @@ public sealed class EdbLookup
     // All items, keyed by base item id. Filled once in the constructor, read on every hover.
     private readonly Dictionary<uint, ItemSourceInfo> items = new();
 
+    // Rarity tier id by name from rarity.json (case-insensitive), e.g. "Superb" -> its id.
+    private readonly Dictionary<string, int> rarityTiersByName = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>Reads the three JSON files from dataDirectory and joins them into the items dictionary.</summary>
     public EdbLookup(string dataDirectory)
     {
@@ -43,7 +43,11 @@ public sealed class EdbLookup
 
         var rarities = new Dictionary<string, RarityEntry>();
         foreach (var r in Read<RarityFile>(dataDirectory, "rarity.json")?.Rarity ?? [])
+        {
             rarities[r.Id] = r;
+            if (int.TryParse(r.Id, out var tierId))
+                rarityTiersByName[r.RarityName] = tierId;
+        }
 
         foreach (var item in Read<EdbFile>(dataDirectory, "eorzeadatabase.json")?.Items ?? [])
         {
@@ -57,13 +61,10 @@ public sealed class EdbLookup
             rarities.TryGetValue(item.Rarity ?? "", out var rarity);
 
             items[id] = new ItemSourceInfo(
-                id,
-                item.ItemName ?? "",
                 sourceName,
                 rarity?.RarityName ?? "",
                 int.TryParse(item.Rarity, out var tier) ? tier : 0,
-                ParseHexColour(rarity?.Colour),
-                item.CustomComment);
+                ParseHexColour(rarity?.Colour));
         }
 
         Plugin.Log.Information($"Loaded {items.Count} items from eorzeadatabase.json");
@@ -84,6 +85,10 @@ public sealed class EdbLookup
 
         return items.GetValueOrDefault((uint)(hoveredItem % 500_000));
     }
+
+    /// <summary>Tier id of a rarity by its name in rarity.json (e.g. "Superb"), or null if there's no such rarity.</summary>
+    public int? GetRarityTier(string rarityName)
+        => rarityTiersByName.TryGetValue(rarityName, out var tier) ? tier : null;
 
     /// <summary>"#RRGGBB" -> RGBA (0-1). Falls back to white if missing or malformed.</summary>
     private static Vector4 ParseHexColour(string? hex)
@@ -126,10 +131,8 @@ public sealed class EdbLookup
     private sealed class EdbItem
     {
         [JsonPropertyName("itemId")] public string ItemId { get; set; } = "";
-        [JsonPropertyName("itemName")] public string? ItemName { get; set; }
         [JsonPropertyName("rarity")] public string? Rarity { get; set; }
         [JsonPropertyName("source")] public string? Source { get; set; }
-        [JsonPropertyName("customComment")] public string? CustomComment { get; set; }
     }
 
     private sealed class GenericSourcesFile

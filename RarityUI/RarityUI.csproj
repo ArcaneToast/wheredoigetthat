@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Project Sdk="Dalamud.NET.Sdk/15.0.0">
   <PropertyGroup>
-    <Version>0.0.2.0</Version>
+    <Version>0.0.3.0</Version>
     <!-- Manifest fields (see https://github.com/goatcorp/DalamudPackager/blob/827d88dc/DalamudPackager/DalamudPackager.cs#L420) -->
     <Author>arcanerain</Author>
     <Name>Where Do I Get That?</Name>
@@ -14,6 +14,9 @@
   <ItemGroup>
     <!-- Native UI node helpers (rarity bar / frame on the tooltip) -->
     <PackageReference Include="KamiToolKit" Version="3.0.45" />
+    <!-- .ogg playback for the loot window sound -->
+    <PackageReference Include="NAudio" Version="3.3.0" />
+    <PackageReference Include="NAudio.Vorbis" Version="3.0.0" />
   </ItemGroup>
 
   <ItemGroup>
@@ -23,7 +26,7 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <Visible>false</Visible>
     </Content>
-    <Content Include="..\Data\eorzeadatabase.json;..\Data\genericsources.json;..\Data\rarity.json">
+    <Content Include="..\Data\eorzeadatabase.json;..\Data\genericsources.json;..\Data\rarity.json;..\Data\sound2.ogg">
       <Link>Data\%(Filename)%(Extension)</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <Visible>false</Visible>
