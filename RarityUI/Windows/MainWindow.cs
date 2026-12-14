@@ -34,6 +34,8 @@ public class MainWindow : Window, IDisposable
     private readonly GarlandTools garland = new(); // downloads + caches item sources from garlandtools.org
     private uint itemId;   // base item id (no HQ/collectable offset); 0 = nothing selected yet
     private bool isHq;
+    private readonly Stack<(uint ItemId, bool Hq)> history = new(); // items we came from, for the Back button
+    private int chipCounter; // gives each item chip a unique ImGui ID within a frame
 
     // "###" keeps the ImGui window ID constant even if the visible title changes.
     public MainWindow(Plugin plugin) : base("Where Do I Get That?###WDIGTItemWindow")
@@ -51,6 +53,7 @@ public class MainWindow : Window, IDisposable
     /// <summary>Show this item in the window and open it.</summary>
     public void ShowItem(uint baseItemId, bool hq)
     {
+        history.Clear(); // opened fresh from a right-click menu
         itemId = baseItemId;
         isHq = hq;
         IsOpen = true;
@@ -66,6 +69,18 @@ public class MainWindow : Window, IDisposable
 
         var info = plugin.EdbLookup.Get(itemId); // null if the item isn't in eorzeadatabase.json
         var scale = ImGuiHelpers.GlobalScale;
+        chipCounter = 0;
+
+        // Back to the previous item after following a required item / currency from the Source section
+        if (history.Count > 0)
+        {
+            if (ImGui.SmallButton("< Back"))
+            {
+                (itemId, isHq) = history.Pop();
+                return; // draw the previous item next frame
+            }
+            ImGui.Spacing();
+        }
 
         DrawHeader(item, info, scale);
         ImGui.Spacing();
@@ -184,7 +199,7 @@ public class MainWindow : Window, IDisposable
     }
 
     /// <summary>Genre icon, then quest name / level / expansion / location, required items and prerequisite quests.</summary>
-    private static void DrawQuest(GarlandQuest quest, float scale)
+    private void DrawQuest(GarlandQuest quest, float scale)
     {
         ImGui.Spacing();
         DrawIcon(QuestGenreIcon(quest.GenreId), SourceIconSize, scale);
@@ -248,7 +263,7 @@ public class MainWindow : Window, IDisposable
     }
 
     /// <summary>"Exchange: Shop name" followed by the items it costs.</summary>
-    private static void DrawShop(GarlandShop shop, float scale)
+    private void DrawShop(GarlandShop shop, float scale)
     {
         ImGui.Spacing();
         ImGui.TextUnformatted(shop.Name.Length > 0 ? $"Exchange: {shop.Name}" : "Exchange");
@@ -287,8 +302,11 @@ public class MainWindow : Window, IDisposable
         ImGui.PopTextWrapPos();
     }
 
-    /// <summary>Small item icon + "Name xN", with the full name in a tooltip.</summary>
-    private static void DrawItemChip(GarlandItemAmount entry, float scale)
+    /// <summary>
+    /// Small item icon + "Name xN". Right-click gives an item menu with "Where Do I Get That?" (like the game's
+    /// item right-click menu); left-click is a shortcut for it.
+    /// </summary>
+    private void DrawItemChip(GarlandItemAmount entry, float scale)
     {
         if (!Plugin.DataManager.GetExcelSheet<Item>().TryGetRow(entry.ItemId, out var item))
         {
@@ -297,11 +315,46 @@ public class MainWindow : Window, IDisposable
         }
 
         var name = item.Name.ExtractText();
+        ImGui.PushID(chipCounter++);
+
+        ImGui.BeginGroup();
         DrawIcon(item.Icon, SmallIconSize, scale);
-        if (ImGui.IsItemHovered())
-            ImGui.SetTooltip(name);
         ImGui.SameLine(0, 4 * scale);
         ImGui.TextUnformatted(entry.Amount > 1 ? $"{name} x{entry.Amount}" : name);
+        ImGui.EndGroup();
+
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+            ImGui.SetTooltip($"{name}\nClick or right-click: Where Do I Get That?");
+        }
+        if (ImGui.IsItemClicked(ImGuiMouseButton.Left))
+            FollowItem(entry.ItemId);
+
+        if (ImGui.BeginPopupContextItem("##itemMenu"))
+        {
+            ImGui.TextDisabled(name);
+            ImGui.Separator();
+            if (ImGui.MenuItem("Where Do I Get That?"))
+                FollowItem(entry.ItemId);
+            if (ImGui.MenuItem("Copy Item Name"))
+                ImGui.SetClipboardText(name);
+            if (ImGui.MenuItem("Open on Garland Tools"))
+                Util.OpenLink($"https://www.garlandtools.org/db/#item/{entry.ItemId}");
+            ImGui.EndPopup();
+        }
+
+        ImGui.PopID();
+    }
+
+    /// <summary>Switch the window to another item, remembering the current one for the Back button.</summary>
+    private void FollowItem(uint newItemId)
+    {
+        if (newItemId == itemId)
+            return;
+        history.Push((itemId, isHq));
+        itemId = newItemId;
+        isHq = false;
     }
 
     private static void DrawIcon(uint iconId, float size, float scale)
