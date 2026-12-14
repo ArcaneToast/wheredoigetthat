@@ -26,7 +26,7 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <Visible>false</Visible>
     </Content>
-    <Content Include="..\Data\eorzeadatabase.json;..\Data\genericsources.json;..\Data\rarity.json;..\Data\sound1.ogg;..\Data\sound2.ogg">
+    <Content Include="..\Data\eorzeadatabase.json;..\Data\genericsources.json;..\Data\rarity.json;..\Data\sound2.ogg">
       <Link>Data\%(Filename)%(Extension)</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <Visible>false</Visible>

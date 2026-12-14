@@ -10,7 +10,6 @@ namespace RarityUI;
 
 /// <summary>A quest that rewards the item, with the extra details from its own Garland Tools quest page.</summary>
 public sealed record GarlandQuest(
-    uint Id,
     string Name,
     uint GenreId,                               // JournalGenre row: its Icon is the quest's journal icon
     string Location,
@@ -21,7 +20,7 @@ public sealed record GarlandQuest(
     IReadOnlyList<string> PreviousQuests);      // quests that must be done first
 
 /// <summary>A duty (dungeon, trial, raid...) the item drops in.</summary>
-public sealed record GarlandDuty(uint Id, string Name, string Category, uint Icon, int MinLevel, int MaxLevel);
+public sealed record GarlandDuty(string Name, string Category, uint Icon, int MinLevel, int MaxLevel);
 
 /// <summary>A shop that trades the item for other items (tomestones, seals, tokens...).</summary>
 public sealed record GarlandShop(string Name, IReadOnlyList<GarlandItemAmount> Cost);
@@ -141,7 +140,7 @@ public sealed class GarlandTools : IDisposable
         {
             if (!partials.TryGetValue(("instance", id), out var p))
                 continue;
-            duties.Add(new GarlandDuty(id, Str(p, "n"), Str(p, "t"), UInt(p, "c"), Int(p, "min_lvl"), Int(p, "max_lvl")));
+            duties.Add(new GarlandDuty(Str(p, "n"), Str(p, "t"), UInt(p, "c"), Int(p, "min_lvl"), Int(p, "max_lvl")));
         }
 
         // ---- Exchange shops: what you hand over to get this item
@@ -155,7 +154,7 @@ public sealed class GarlandTools : IDisposable
                 foreach (var listing in listings.EnumerateArray())
                 {
                     // Only listings that actually give this item (a shop entry can be for a bundle containing it)
-                    var cost = ReadItemAmounts(listing, "currency", "id", "amount");
+                    var cost = ReadCurrency(listing);
                     if (cost.Count > 0)
                         shops.Add(new GarlandShop(Str(shop, "shop"), cost));
                 }
@@ -176,7 +175,7 @@ public sealed class GarlandTools : IDisposable
         foreach (var id in questIds.Skip(MaxQuestsToLoad))
         {
             if (partials.TryGetValue(("quest", id), out var p))
-                quests.Add(new GarlandQuest(id, Str(p, "n"), UInt(p, "g"), Str(p, "l"), 0, 0, 0, [], []));
+                quests.Add(new GarlandQuest(Str(p, "n"), UInt(p, "g"), Str(p, "l"), 0, 0, 0, [], []));
         }
 
         return new GarlandItemSources(
@@ -226,7 +225,7 @@ public sealed class GarlandTools : IDisposable
 
             var required = ReadIds(quest, "usedItems").Distinct().Select(id => new GarlandItemAmount(id, 1)).ToList();
 
-            return new GarlandQuest(questId, Str(quest, "name"), UInt(quest, "genre"), Str(quest, "location"),
+            return new GarlandQuest(Str(quest, "name"), UInt(quest, "genre"), Str(quest, "location"),
                                     Double(quest, "patch"), level, jobCategory, required, previous);
         }
         catch (OperationCanceledException) when (cancel.IsCancellationRequested)
@@ -267,13 +266,14 @@ public sealed class GarlandTools : IDisposable
         return result;
     }
 
-    private static List<GarlandItemAmount> ReadItemAmounts(JsonElement obj, string name, string idKey, string amountKey)
+    /// <summary>A shop listing's "currency" array: [{ id, amount }, ...] = the items it costs.</summary>
+    private static List<GarlandItemAmount> ReadCurrency(JsonElement listing)
     {
         var result = new List<GarlandItemAmount>();
-        if (obj.TryGetProperty(name, out var array) && array.ValueKind == JsonValueKind.Array)
+        if (listing.TryGetProperty("currency", out var array) && array.ValueKind == JsonValueKind.Array)
             foreach (var e in array.EnumerateArray())
-                if (e.ValueKind == JsonValueKind.Object && UInt(e, idKey) is var id and > 0)
-                    result.Add(new GarlandItemAmount(id, Math.Max(1, Int(e, amountKey))));
+                if (e.ValueKind == JsonValueKind.Object && UInt(e, "id") is var id and > 0)
+                    result.Add(new GarlandItemAmount(id, Math.Max(1, Int(e, "amount"))));
         return result;
     }
 

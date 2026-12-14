@@ -5,8 +5,6 @@ using Dalamud.Game.Addon.Lifecycle;
 using Dalamud.Game.Addon.Lifecycle.AddonArgTypes;
 using FFXIVClientStructs.FFXIV.Client.UI;
 using FFXIVClientStructs.FFXIV.Component.GUI;
-using KamiToolKit.Core.Enums;
-using KamiToolKit.UI.Nodes;
 
 namespace RarityUI;
 
@@ -23,7 +21,7 @@ namespace RarityUI;
 ///  - Renderers are REUSED when the list scrolls, so our nodes belong to a renderer, not to a loot slot,
 ///    and every update re-colours each renderer for whatever item it is showing right now.
 ///
-/// File order follows the update flow: hooks -> main flow -> finding the icon -> per-row nodes -> debug -> cleanup.
+/// File order follows the update flow: hooks -> main flow -> finding the icon -> debug -> cleanup.
 ///
 /// It also plays a sound (Configuration.LootSoundEffect: Data/sound2.ogg or a game sound effect, through LootSound) when a Superb or better
 /// item appears in the window.
@@ -45,6 +43,11 @@ public sealed unsafe class LootWindow : IDisposable
     // Tune with "/wdigt dumploot" if needed.
     private static readonly Vector4 FallbackIconRect = new(12, 8, 40, 40); // x, y, width, height
 
+    // The [ ] brackets around each icon (drawn by BracketFrame, same style as the tooltip's frame).
+    private const float BracketThickness = 2; // line width
+    private const float BracketCapLength = 6; // length of the short horizontal ends
+    private const float BracketPadding = 1;   // gap between the icon's edge and the bracket
+
     // The rarity (by name in rarity.json) at or above which a new item plays the sound.
     private const string RareDropMinRarityName = "Superb";
 
@@ -59,7 +62,7 @@ public sealed unsafe class LootWindow : IDisposable
     private readonly uint[] lastSlotItemIds = new uint[16];
 
     // One set of bracket nodes per list item renderer (keyed by the renderer's address).
-    private readonly Dictionary<nint, IconBrackets> rows = new();
+    private readonly Dictionary<nint, BracketFrame> rows = new();
 
     private nint attachedAddon; // which NeedGreed addon our nodes live in
 
@@ -75,9 +78,8 @@ public sealed unsafe class LootWindow : IDisposable
         if (rareDropMinTier == null)
             Plugin.Log.Warning($"rarity.json has no '{RareDropMinRarityName}' rarity: the loot sound will never play.");
 
-        // PostRequestedUpdate: the game has filled in new loot data (window opened, new coffer, roll results).
-        // PostUpdate: runs every frame while open; catches scrolling, where renderers swap which item they show.
-        Plugin.AddonLifecycle.RegisterListener(AddonEvent.PostRequestedUpdate, LootAddonName, OnPostUpdate);
+        // PostUpdate runs every frame while the window is open: catches new loot, roll results, and scrolling
+        // (where renderers swap which item they show).
         Plugin.AddonLifecycle.RegisterListener(AddonEvent.PostUpdate, LootAddonName, OnPostUpdate);
         Plugin.AddonLifecycle.RegisterListener(AddonEvent.PreFinalize, LootAddonName, OnPreFinalize);
     }
@@ -155,7 +157,9 @@ public sealed unsafe class LootWindow : IDisposable
             }
 
             var icon = FindIconRect(renderer);
-            row.Update(icon.X, icon.Y, icon.Z, icon.W, info.RarityColour);
+            // icon = (x, y, width, height); brackets sit just outside it.
+            var outset = BracketPadding + BracketThickness;
+            row.Update(icon.X - outset, icon.Y - outset, icon.X + icon.Z + outset, icon.Y + icon.W + outset, info.RarityColour);
         }
 
         foreach (var (address, row) in rows)
@@ -204,11 +208,11 @@ public sealed unsafe class LootWindow : IDisposable
         return (AtkComponentList*)listNode->Component;
     }
 
-    private IconBrackets GetOrCreateRow(AtkComponentListItemRenderer* renderer)
+    private BracketFrame GetOrCreateRow(AtkComponentListItemRenderer* renderer)
     {
         if (!rows.TryGetValue((nint)renderer, out var row))
         {
-            row = new IconBrackets(renderer->OwnerNode);
+            row = new BracketFrame(renderer->OwnerNode, BracketThickness, BracketCapLength);
             rows[(nint)renderer] = row;
         }
         return row;
@@ -257,67 +261,6 @@ public sealed unsafe class LootWindow : IDisposable
                 return n;
         }
         return null;
-    }
-
-    // ---------------------------------------------------------------- per-row nodes
-
-    /// <summary>
-    /// Thin [ ] brackets around one row's icon: a vertical line with short caps top and bottom on each side.
-    /// Attached as the row's last children so they draw on top of the icon and row background.
-    /// </summary>
-    private sealed class IconBrackets : IDisposable
-    {
-        private const float Thickness = 2;  // line width of the brackets
-        private const float CapLength = 6;  // length of the short horizontal ends
-        private const float Padding = 1;    // gap between the icon's edge and the bracket
-
-        private readonly List<ColorImageNode> parts = new(); // [left, leftTop, leftBottom, right, rightTop, rightBottom]
-
-        public IconBrackets(AtkComponentNode* rowNode)
-        {
-            for (var i = 0; i < 6; i++)
-            {
-                var part = new ColorImageNode { IsVisible = false };
-                part.AttachNode(rowNode, NodePosition.AsLastChild);
-                parts.Add(part);
-            }
-        }
-
-        /// <summary>Wrap the brackets around the icon at (x, y) with the given size, in the rarity colour.</summary>
-        public void Update(float x, float y, float width, float height, Vector4 colour)
-        {
-            var left = x - Padding - Thickness;
-            var right = x + width + Padding;           // left edge of the right bracket's vertical line
-            var top = y - Padding - Thickness;
-            var bottom = y + height + Padding + Thickness;
-            var fullHeight = bottom - top;
-
-            Place(parts[0], left, top, Thickness, fullHeight, colour);                                          // left |
-            Place(parts[1], left, top, CapLength, Thickness, colour);                                           // left top -
-            Place(parts[2], left, bottom - Thickness, CapLength, Thickness, colour);                            // left bottom -
-            Place(parts[3], right, top, Thickness, fullHeight, colour);                                         // right |
-            Place(parts[4], right + Thickness - CapLength, top, CapLength, Thickness, colour);                  // right top -
-            Place(parts[5], right + Thickness - CapLength, bottom - Thickness, CapLength, Thickness, colour);    // right bottom -
-        }
-
-        private static void Place(ColorImageNode node, float x, float y, float width, float height, Vector4 colour)
-        {
-            node.Position = new Vector2(x, y);
-            node.Size = new Vector2(width, height);
-            node.Color = colour;
-            node.IsVisible = true;
-        }
-
-        public void Hide()
-        {
-            foreach (var n in parts) n.IsVisible = false;
-        }
-
-        public void Dispose()
-        {
-            foreach (var n in parts) n.Dispose();
-            parts.Clear();
-        }
     }
 
     // ---------------------------------------------------------------- debug
@@ -372,7 +315,6 @@ public sealed unsafe class LootWindow : IDisposable
     /// <summary>On plugin unload (run on the framework thread): remove our nodes from the loot window.</summary>
     public void Dispose()
     {
-        Plugin.AddonLifecycle.UnregisterListener(AddonEvent.PostRequestedUpdate, LootAddonName, OnPostUpdate);
         Plugin.AddonLifecycle.UnregisterListener(AddonEvent.PostUpdate, LootAddonName, OnPostUpdate);
         Plugin.AddonLifecycle.UnregisterListener(AddonEvent.PreFinalize, LootAddonName, OnPreFinalize);
         DisposeRows();

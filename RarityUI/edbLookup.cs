@@ -10,13 +10,10 @@ namespace RarityUI;
 
 /// <summary>Everything the tooltip needs to know about one item, resolved from the Data/*.json files.</summary>
 public sealed record ItemSourceInfo(
-    uint ItemId,
-    string ItemName, // Potentially redundant with GameGui.HoveredItem providing native item info but that's a future me problem
     string SourceName,
     string RarityName,
     int RarityTier,        // 0 = Inferior ... 6 = Artifact (the id in rarity.json)
-    Vector4 RarityColour,  // RGBA 0-1, parsed from rarity.json's hex colour
-    string? Comment);
+    Vector4 RarityColour); // RGBA 0-1, parsed from rarity.json's hex colour
 
 /// <summary>
 /// Loads eorzeadatabase.json, genericsources.json and rarity.json once on startup
@@ -64,13 +61,10 @@ public sealed class EdbLookup
             rarities.TryGetValue(item.Rarity ?? "", out var rarity);
 
             items[id] = new ItemSourceInfo(
-                id,
-                item.ItemName ?? "",
                 sourceName,
                 rarity?.RarityName ?? "",
                 int.TryParse(item.Rarity, out var tier) ? tier : 0,
-                ParseHexColour(rarity?.Colour),
-                item.CustomComment);
+                ParseHexColour(rarity?.Colour));
         }
 
         Plugin.Log.Information($"Loaded {items.Count} items from eorzeadatabase.json");
@@ -137,10 +131,8 @@ public sealed class EdbLookup
     private sealed class EdbItem
     {
         [JsonPropertyName("itemId")] public string ItemId { get; set; } = "";
-        [JsonPropertyName("itemName")] public string? ItemName { get; set; }
         [JsonPropertyName("rarity")] public string? Rarity { get; set; }
         [JsonPropertyName("source")] public string? Source { get; set; }
-        [JsonPropertyName("customComment")] public string? CustomComment { get; set; }
     }
 
     private sealed class GenericSourcesFile

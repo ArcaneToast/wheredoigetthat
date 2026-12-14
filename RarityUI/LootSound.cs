@@ -85,7 +85,7 @@ public sealed class LootSound : IDisposable
     private readonly string dataDirectory;
 
     // The sound currently playing (only one at a time; a new one stops the old one).
-    private WaveOutEvent? output;
+    private WaveOut? output;
     private VorbisWaveReader? reader;
 
     // PlaybackStopped fires on NAudio's playback thread, so guard output/reader with a lock.
@@ -118,7 +118,7 @@ public sealed class LootSound : IDisposable
             reader = new VorbisWaveReader(path);
             var withVolume = new VolumeSampleProvider(reader) { Volume = volume };
 
-            output = new WaveOutEvent();
+            output = new WaveOut();
             output.Init(withVolume);
             output.PlaybackStopped += OnPlaybackStopped;
             output.Play();

@@ -11,7 +11,7 @@ using Lumina.Excel.Sheets;
 namespace RarityUI.Windows;
 
 /// <summary>
-/// "Where Do I Get That?" window, opened from an item's right-click menu (see Plugin.OnContextMenuOpened).
+/// "Where Do I Get That?" window, opened from an item's right-click menu (see ItemContextMenu).
 /// </summary>
 public class MainWindow : Window, IDisposable
 {

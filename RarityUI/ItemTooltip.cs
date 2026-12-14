@@ -3,9 +3,10 @@ using System.Collections.Generic;
 using System.Numerics;
 using Dalamud.Game.Addon.Lifecycle;
 using Dalamud.Game.Addon.Lifecycle.AddonArgTypes;
-using FFXIVClientStructs.FFXIV.Client.Graphics;
-using FFXIVClientStructs.FFXIV.Client.System.Memory;
 using FFXIVClientStructs.FFXIV.Component.GUI;
+using KamiToolKit.Core.Enums;
+using KamiToolKit.UI.Nodes;
+using Lumina.Text.ReadOnly;
 using SeStringBuilder = Lumina.Text.SeStringBuilder;
 
 namespace RarityUI;
@@ -18,7 +19,6 @@ namespace RarityUI;
 public sealed unsafe class ItemTooltip : IDisposable
 {
     private const string TooltipAddonName = "ItemDetail"; // The game's internal name for the item tooltip window ("addon"), not this plugin's name.
-    private const uint SourceNodeId = 32613; // Unique Id for the "source" text we're drawing so it can be referenced and updated later
     private const uint ItemNameNodeId = 33; // node id for the item name in the tooltip
     private const uint ItemIconNodeId = 32; // node id icon component, left of the name
 
@@ -28,13 +28,19 @@ public sealed unsafe class ItemTooltip : IDisposable
     // Gap between the name and our line, and between our line and whatever was under the name.
     private const int Padding = 2;
 
-    // Colour of the Source line (R, G, B, A from 0 to 1). Cyan = #00FFFF.
+    // Source line look: colour (R, G, B, A from 0 to 1; cyan = #00FFFF), font size and line height.
     private static readonly Vector4 SourceLineColour = new(0f, 1f, 1f, 1f);
+    private const uint SourceFontSize = 12;
+    private const float SourceLineHeight = 14;
 
     private readonly Plugin plugin;
 
     // Rarity bar + bracket frame (KamiToolKit nodes).
     private readonly RarityDecorations decorations = new();
+
+    // The "Source: ..." line (a KamiToolKit text node), and which tooltip addon it lives in.
+    private TextNode? sourceNode;
+    private nint sourceNodeTooltip;
 
     // Pushes game nodes down to make room for ours, and puts them back before each refresh.
     private readonly TooltipLayout layout = new();
@@ -84,6 +90,7 @@ public sealed unsafe class ItemTooltip : IDisposable
         // The addon (and our nodes with it) is about to be destroyed; forget the pointers.
         layout.Forget();
         decorations.DisposeNodes();
+        DisposeSourceNode();
     }
 
     // ---------------------------------------------------------------- main flow
@@ -117,9 +124,8 @@ public sealed unsafe class ItemTooltip : IDisposable
         var showSource = info != null && config.ShowSourceLine;          // Check for setting "Show item source"
         var showRarity = info != null && config.ShowRarityDecorations;   // Chedk for setting "Show rarity bar and frame"
 
-        var sourceNode = FindSourceNode(itemTooltip);
         if (!showSource && sourceNode != null)
-            sourceNode->AtkResNode.ToggleVisibility(false);
+            sourceNode.IsVisible = false;
         if (!showRarity)
             decorations.Hide();
         if (!showSource && !showRarity)
@@ -148,21 +154,13 @@ public sealed unsafe class ItemTooltip : IDisposable
         // ---- Source line: directly under the name's text
         if (showSource)
         {
-            if (sourceNode == null)
-                sourceNode = CreateSourceNode(itemTooltip, nameNode);
-            if (sourceNode != null)
-            {
-                sourceNode->AtkResNode.ToggleVisibility(true);
-                // Always fully opaque. (Copying the name's colour picked up the tooltip's fade-in alpha if the
-                // node was created mid-fade, which made the whole line permanently dim.)
-                sourceNode->AtkResNode.Color = new ByteColor { R = 0xFF, G = 0xFF, B = 0xFF, A = 0xFF };
-                sourceNode->SetText(new ReadOnlySpan<byte>(BuildSourceText(info!)));
-                sourceNode->ResizeNodeForCurrentText();
-
-                var sourceY = nameTextBottom + Padding;
-                sourceNode->AtkResNode.SetPositionFloat(nameNode->X, sourceY);
-                contentBottom = sourceY + sourceNode->AtkResNode.Height;
-            }
+            var source = GetSourceNode(itemTooltip, header);
+            var sourceY = nameTextBottom + Padding;
+            source.String = BuildSourceText(info!);
+            source.Position = new Vector2(nameNode->X, sourceY);
+            source.Size = new Vector2(nameNode->Width, SourceLineHeight);
+            source.IsVisible = true;
+            contentBottom = sourceY + SourceLineHeight;
         }
 
         // ---- Rarity bar position: under whichever is lower, our content or the item icon
@@ -183,7 +181,7 @@ public sealed unsafe class ItemTooltip : IDisposable
         {
             var skip = new HashSet<nint>(decorations.NodeAddresses); // our nodes: never pushed
             if (sourceNode != null)
-                skip.Add((nint)sourceNode);
+                skip.Add((nint)sourceNode.Node);
             layout.MakeRoom(itemTooltip, nameNode, boxBottom, shift, skip);
         }
 
@@ -205,72 +203,42 @@ public sealed unsafe class ItemTooltip : IDisposable
         if (itemTooltip == null)
             return;
 
-        var sourceNode = FindSourceNode(itemTooltip);
         if (sourceNode != null)
-            sourceNode->AtkResNode.ToggleVisibility(false);
+            sourceNode.IsVisible = false;
         decorations.Hide();
     }
 
     // ---------------------------------------------------------------- Source line
 
-    /// <summary>Builds the text shown on the tooltip. Change the wording or colours here.</summary>
-    private static byte[] BuildSourceText(ItemSourceInfo info)
-    {
-        var bytes = new SeStringBuilder()
-            .PushColorRgba(SourceLineColour)
-            .Append($"Source: {info.SourceName}")
-            .PopColor()
-            .ToArray();
+    /// <summary>Builds the text shown on the tooltip. Change the wording here (colour/size are set on the node).</summary>
+    private static ReadOnlySeString BuildSourceText(ItemSourceInfo info)
+        => new SeStringBuilder().Append($"Source: {info.SourceName}").ToReadOnlySeString();
 
-        return [.. bytes, 0]; // the game reads text up to a null terminator
-    }
-
-    /// <summary>Find our text node in the tooltip, if we've already created it.</summary>
-    private static AtkTextNode* FindSourceNode(AtkUnitBase* itemTooltip)
+    /// <summary>Our Source text node, created the first time (or again if the tooltip addon was recreated).</summary>
+    private TextNode GetSourceNode(AtkUnitBase* itemTooltip, AtkResNode* header)
     {
-        for (var i = 0; i < itemTooltip->UldManager.NodeListCount; i++)
+        if (sourceNode != null && sourceNodeTooltip == (nint)itemTooltip)
+            return sourceNode;
+
+        DisposeSourceNode();
+        sourceNode = new TextNode
         {
-            var node = itemTooltip->UldManager.NodeList[i];
-            if (node != null && node->NodeId == SourceNodeId)
-                return (AtkTextNode*)node;
-        }
-        return null;
+            FontSize = SourceFontSize,
+            TextColor = SourceLineColour,
+            TextOutlineColor = new Vector4(0f, 0f, 0f, 1f), // black outline, like the item name
+            TextFlags = TextFlags.Edge,
+            IsVisible = false,
+        };
+        sourceNode.AttachNode(header, NodePosition.AsLastChild); // inside the header, so it moves with it
+        sourceNodeTooltip = (nint)itemTooltip;
+        return sourceNode;
     }
 
-    /// <summary>Create our text node once and attach it to the tooltip next to the item name. Font/colour settings live here.</summary>
-    private static AtkTextNode* CreateSourceNode(AtkUnitBase* itemTooltip, AtkResNode* nameNode)
+    private void DisposeSourceNode()
     {
-        var nameText = nameNode->Type == NodeType.Text ? (AtkTextNode*)nameNode : null;
-
-        var node = IMemorySpace.GetUISpace()->Create<AtkTextNode>();
-        if (node == null)
-            return null;
-
-        node->AtkResNode.Type = NodeType.Text;
-        node->AtkResNode.NodeId = SourceNodeId;
-        node->AtkResNode.NodeFlags = NodeFlags.AnchorLeft | NodeFlags.AnchorTop;
-        node->AtkResNode.DrawFlags = 0;
-        node->AtkResNode.SetWidth(50);
-        node->AtkResNode.SetHeight(14);
-        node->AtkResNode.Color = new ByteColor { R = 0xFF, G = 0xFF, B = 0xFF, A = 0xFF };
-        node->TextColor = new ByteColor { R = 0xCC, G = 0xCC, B = 0xCC, A = 0xFF };
-        node->EdgeColor = nameText != null ? nameText->EdgeColor : new ByteColor { R = 0, G = 0, B = 0, A = 0xFF };
-        node->LineSpacing = 14;
-        node->AlignmentFontType = 0x00; // left aligned, default font
-        node->FontSize = 12;
-        node->TextFlags = TextFlags.Edge | TextFlags.AutoAdjustNodeSize;
-
-        // Link it in as a sibling right before the name node, in the same container.
-        var prev = nameNode->PrevSiblingNode;
-        node->AtkResNode.ParentNode = nameNode->ParentNode;
-        node->AtkResNode.PrevSiblingNode = prev;
-        node->AtkResNode.NextSiblingNode = nameNode;
-        if (prev != null)
-            prev->NextSiblingNode = (AtkResNode*)node;
-        nameNode->PrevSiblingNode = (AtkResNode*)node;
-
-        itemTooltip->UldManager.UpdateDrawNodeList();
-        return node;
+        sourceNode?.Dispose();
+        sourceNode = null;
+        sourceNodeTooltip = 0;
     }
 
     // ---------------------------------------------------------------- debug
@@ -302,31 +270,15 @@ public sealed unsafe class ItemTooltip : IDisposable
 
     // ---------------------------------------------------------------- cleanup
 
-    /// <summary>On plugin unload: restore the tooltip and remove our node so the game isn't left with a dangling node.</summary>
+    /// <summary>On plugin unload: put the tooltip back to normal and remove our nodes.</summary>
     private void Cleanup()
     {
         var atkUnitBase = (AtkUnitBase*)Plugin.GameGui.GetAddonByName(TooltipAddonName, 1).Address;
-        if (atkUnitBase == null)
-            return;
+        if (atkUnitBase != null)
+            RestoreToNormal(atkUnitBase);
 
-        RestoreToNormal(atkUnitBase);
         decorations.Dispose();
-
-        for (var i = 0; i < atkUnitBase->UldManager.NodeListCount; i++)
-        {
-            var node = atkUnitBase->UldManager.NodeList[i];
-            if (node == null || node->NodeId != SourceNodeId)
-                continue;
-            if (node->ParentNode != null && node->ParentNode->ChildNode == node)
-                node->ParentNode->ChildNode = node->PrevSiblingNode;
-            if (node->PrevSiblingNode != null)
-                node->PrevSiblingNode->NextSiblingNode = node->NextSiblingNode;
-            if (node->NextSiblingNode != null)
-                node->NextSiblingNode->PrevSiblingNode = node->PrevSiblingNode;
-            atkUnitBase->UldManager.UpdateDrawNodeList();
-            node->Destroy(true);
-            break;
-        }
+        DisposeSourceNode();
     }
 
     public void Dispose()
