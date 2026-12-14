@@ -1,0 +1,98 @@
+name: Release RarityUI
+
+# Builds the plugin in Release, publishes latest.zip to a GitHub Release,
+# then updates repo.json on master so testers' Dalamud picks up the new version.
+#
+# Two ways to run it:
+#   1. Push a tag:            git tag v0.0.3.1 && git push origin v0.0.3.1
+#      (the tag's number is used as the plugin version)
+#   2. Actions tab > "Release RarityUI" > Run workflow
+#      (uses the <Version> in RarityUI.csproj and creates the tag for you)
+
+on:
+  push:
+    tags: [ 'v*' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-2022
+
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v5
+      with:
+        fetch-depth: 0
+
+    - name: Install .NET
+      uses: actions/setup-dotnet@v5
+      with:
+        dotnet-version: 10.0.x
+
+    - name: Download Dalamud
+      run: |
+        Invoke-WebRequest -Uri https://goatcorp.github.io/dalamud-distrib/latest.zip -OutFile latest.zip
+        Expand-Archive -Force latest.zip "$env:AppData\XIVLauncher\addon\Hooks\dev"
+        Remove-Item latest.zip
+
+    - name: Work out version
+      id: version
+      run: |
+        if ("${{ github.ref_type }}" -eq "tag") {
+          $version = "${{ github.ref_name }}" -replace '^v', ''
+        } else {
+          [xml]$proj = Get-Content RarityUI\RarityUI.csproj
+          $version = ($proj.Project.PropertyGroup | Where-Object { $_.Version } | Select-Object -First 1).Version
+        }
+        if (-not $version) { throw "Could not work out the plugin version" }
+        "version=$version" >> $env:GITHUB_OUTPUT
+        "tag=v$version"    >> $env:GITHUB_OUTPUT
+        Write-Host "Releasing version $version"
+
+    - name: Build with dotnet
+      run: dotnet build --configuration Release -p:Version=${{ steps.version.outputs.version }}
+
+    - name: Create GitHub Release
+      uses: softprops/action-gh-release@v2
+      with:
+        tag_name: ${{ steps.version.outputs.tag }}
+        name: RarityUI ${{ steps.version.outputs.version }}
+        target_commitish: ${{ github.sha }}
+        generate_release_notes: true
+        files: RarityUI/bin/x64/Release/RarityUI/latest.zip
+        fail_on_unmatched_files: true
+
+    - name: Update repo.json on master
+      run: |
+        $manifest = Get-Content RarityUI\bin\x64\Release\RarityUI\RarityUI.json -Raw | ConvertFrom-Json
+        $tag      = "${{ steps.version.outputs.tag }}"
+        $zipUrl   = "https://github.com/${{ github.repository }}/releases/download/$tag/latest.zip"
+
+        $manifest | Add-Member -Force NoteProperty DownloadLinkInstall $zipUrl
+        $manifest | Add-Member -Force NoteProperty DownloadLinkUpdate  $zipUrl
+        $manifest | Add-Member -Force NoteProperty DownloadLinkTesting $zipUrl
+        $manifest | Add-Member -Force NoteProperty IconUrl "https://raw.githubusercontent.com/${{ github.repository }}/master/Data/rarityui.png"
+        $manifest | Add-Member -Force NoteProperty LastUpdate ([DateTimeOffset]::UtcNow.ToUnixTimeSeconds())
+        $manifest | Add-Member -Force NoteProperty IsTestingExclusive $false
+
+        # Switch to master (build output is gitignored, so it survives the switch)
+        git fetch origin master
+        git switch -C master origin/master
+
+        $json = ConvertTo-Json -InputObject @($manifest) -Depth 10
+        [IO.File]::WriteAllText("$PWD\repo.json", $json + "`n")
+
+        git config user.name  "github-actions[bot]"
+        git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+        git add repo.json
+        git diff --cached --quiet
+        if ($LASTEXITCODE -eq 0) { Write-Host "repo.json unchanged"; exit 0 }
+        git commit -m "Update repo.json for $tag"
+        git push origin master

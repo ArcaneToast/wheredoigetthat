@@ -1,0 +1,29 @@
+[
+  {
+    "Author": "arcanerain",
+    "Name": "Where Do I Get That?",
+    "InternalName": "RarityUI",
+    "AssemblyVersion": "0.0.3.1",
+    "Description": "Shows the source of items and a custom rarity in tooltips. Right click an item to view where the item comes from.",
+    "ApplicableVersion": "any",
+    "RepoUrl": "https://github.com/ArcaneToast/wheredoigetthat",
+    "Tags": [
+      "qol",
+      "items",
+      "information"
+    ],
+    "DalamudApiLevel": 15,
+    "LoadRequiredState": 0,
+    "LoadSync": false,
+    "CanUnloadAsync": false,
+    "LoadPriority": 0,
+    "IconUrl": "https://raw.githubusercontent.com/ArcaneToast/wheredoigetthat/master/Data/rarityui.png",
+    "Punchline": "What is this rare item and where do I find it?",
+    "AcceptsFeedback": true,
+    "DownloadLinkInstall": "https://github.com/ArcaneToast/wheredoigetthat/releases/download/v0.0.3.1/latest.zip",
+    "DownloadLinkUpdate": "https://github.com/ArcaneToast/wheredoigetthat/releases/download/v0.0.3.1/latest.zip",
+    "DownloadLinkTesting": "https://github.com/ArcaneToast/wheredoigetthat/releases/download/v0.0.3.1/latest.zip",
+    "LastUpdate": 1797292405,
+    "IsTestingExclusive": false
+  }
+]
