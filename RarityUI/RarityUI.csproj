@@ -1,13 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Project Sdk="Dalamud.NET.Sdk/15.0.0">
   <PropertyGroup>
-    <Version>0.0.3.0</Version>
+    <Version>0.0.3.1</Version>
     <!-- Manifest fields (see https://github.com/goatcorp/DalamudPackager/blob/827d88dc/DalamudPackager/DalamudPackager.cs#L420) -->
     <Author>arcanerain</Author>
     <Name>Where Do I Get That?</Name>
     <Punchline>What is this rare item and where do I find it?</Punchline>
     <Description>Shows the source of items and a custom rarity in tooltips. Right click an item to view where the item comes from.</Description>
     <RepoUrl>https://github.com/ArcaneToast/wheredoigetthat</RepoUrl>
+    <!-- Icon shown in the plugin installer when installed from a repo (dev builds use images\icon.png instead) -->
+    <IconUrl>https://raw.githubusercontent.com/ArcaneToast/wheredoigetthat/master/Data/rarityui.png</IconUrl>
     <Tags>qol;items;information</Tags>
   </PropertyGroup>
 

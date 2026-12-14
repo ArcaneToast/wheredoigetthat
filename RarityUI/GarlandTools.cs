@@ -425,7 +425,7 @@ public sealed class GarlandTools : IDisposable
     };
 
     /// <summary>Expansion name for a Garland patch number (2.x = A Realm Reborn, 3.x = Heavensward...).</summary>
-    // 1.x items (from the original release) are counted as A Realm Reborn. Add a line here for each new expansion.
+    // 1.x items are counted as arr. Add a line here for each new expansion.
     public static string ExpansionName(double patch) => (int)Math.Floor(patch) switch
     {
         <= 0 => "",
