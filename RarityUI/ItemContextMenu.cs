@@ -9,7 +9,7 @@ using UIColor = Lumina.Excel.Sheets.UIColor;
 namespace RarityUI;
 
 /// <summary>
-/// Adds a "Where Do I Get This?" entry (with a purple boxed W) to item right-click menus.
+/// Adds a "Where Do I Get That?" entry (with a purple boxed W) to item right-click menus.
 /// Clicking it opens MainWindow on that item.
 /// </summary>
 public sealed class ItemContextMenu : IDisposable
@@ -57,7 +57,7 @@ public sealed class ItemContextMenu : IDisposable
         var isHq = kind == ItemKind.Hq;
         args.AddMenuItem(new MenuItem
         {
-            Name = "Where Do I Get This?",
+            Name = "Where Do I Get That?",
             PrefixChar = MenuPrefixLetter,   // boxed letter in front of the entry
             PrefixColor = menuPrefixColour,
             OnClicked = _ => mainWindow.ShowItem(baseItemId, isHq),

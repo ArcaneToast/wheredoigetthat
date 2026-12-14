@@ -20,7 +20,7 @@ public class Configuration : IPluginConfiguration
     public bool ShowLootWindowRarity { get; set; } = true;                    // Enable/disable the rarity functionality on loot windows
     public LootIconShape LootIconShape { get; set; } = LootIconShape.Brackets; // what to draw around each item icon
     public bool PlayLootSound { get; set; } = true;                           // play a sound when a Superb+ item drops
-    public int LootSoundEffect { get; set; } = 0;                              // which sound: an id from LootSound.Options
+    public int LootSoundEffect { get; set; } = LootSound.DefaultEffect;        // which sound: an id from LootSound.Options
 
     public void Save()
     {

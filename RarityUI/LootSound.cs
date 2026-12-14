@@ -23,6 +23,9 @@ public sealed class LootSound : IDisposable
     /// <summary>Id used in Configuration.LootSoundEffect for Data/sound2.ogg. Game sound effects use their own ids.</summary>
     public const int Sound2Ogg = 0;
 
+    /// <summary>Default sound for new configs, and the fallback for unknown ids: game sound effect 36.</summary>
+    public const int DefaultEffect = 36;
+
     /// <summary>
     /// Every sound in the settings dropdown: (id saved in Configuration.LootSoundEffect, label).
     /// 0 = our .ogg file; 36-52 = game sound effects (37-52 are the chat sounds &lt;se.1&gt; to &lt;se.16&gt;).
@@ -34,19 +37,19 @@ public sealed class LootSound : IDisposable
     {
         var options = new (int, string)[18];
         options[0] = (Sound2Ogg, "Sound 2 (sound2.ogg)");
-        options[1] = (36, "Game sound 36");
+        options[1] = (DefaultEffect, $"Game sound {DefaultEffect} (default)");
         for (var se = 1; se <= 16; se++)
             options[se + 1] = (se + 36, $"Game sound <se.{se}>");
         return options;
     }
 
-    /// <summary>Label for a saved id (falls back to the first option if the id isn't in the list).</summary>
+    /// <summary>Label for a saved id (falls back to the default's label if the id isn't in the list).</summary>
     public static string NameOf(int id)
     {
         foreach (var (optionId, name) in Options)
             if (optionId == id)
                 return name;
-        return Options[0].Name;
+        return Options[1].Name; // the default, game sound 36
     }
 
     /// <summary>.ogg file in the Data folder for our own sound ids, or null for a game sound effect.</summary>
@@ -76,7 +79,7 @@ public sealed class LootSound : IDisposable
         }
 
         // Unknown id (e.g. an old config value): use the default.
-        Play(FileFor(Sound2Ogg)!);
+        unsafe { UIGlobals.PlaySoundEffect(DefaultEffect); }
     }
 
     private readonly string dataDirectory;

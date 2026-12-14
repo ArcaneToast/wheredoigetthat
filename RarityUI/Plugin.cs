@@ -30,7 +30,7 @@ public sealed class Plugin : IAsyncDalamudPlugin
     [PluginService] internal static IAddonLifecycle AddonLifecycle { get; private set; } = null!;
     // Framework lets us run cleanup on the game's main thread.
     [PluginService] internal static IFramework Framework { get; private set; } = null!;
-    // ContextMenu lets us add "Where Do I Get This?" to item right-click menus.
+    // ContextMenu lets us add "Where Do I Get That?" to item right-click menus.
     [PluginService] internal static IContextMenu ContextMenu { get; private set; } = null!;
     // GameConfig lets us read the game's sound settings (Master / System Sounds volume) for the loot sound.
     [PluginService] internal static IGameConfig GameConfig { get; private set; } = null!;
@@ -62,7 +62,7 @@ public sealed class Plugin : IAsyncDalamudPlugin
         WindowSystem.AddWindow(ConfigWindow);
         WindowSystem.AddWindow(MainWindow);
 
-        // "Where Do I Get This?" on item right-click menus, opening MainWindow
+        // "Where Do I Get That?" on item right-click menus, opening MainWindow
         ItemContextMenu = new ItemContextMenu(MainWindow);
 
         CommandManager.AddHandler(CommandName, new CommandInfo(OnCommand)
