@@ -11,7 +11,7 @@ namespace RarityUI;
 /// <summary>Everything the tooltip needs to know about one item, resolved from the Data/*.json files.</summary>
 public sealed record ItemSourceInfo(
     uint ItemId,
-    string ItemName,
+    string ItemName, // Potentially redundant with GameGui.HoveredItem providing native item info but that's a future me problem
     string SourceName,
     string RarityName,
     int RarityTier,        // 0 = Inferior ... 6 = Artifact (the id in rarity.json)

@@ -11,17 +11,16 @@ using SeStringBuilder = Lumina.Text.SeStringBuilder;
 namespace RarityUI;
 
 /// <summary>
-/// Adds our content to the game's item tooltip (the "ItemDetail" addon)
+/// Adds custom tooltip information to the "ItemDetail" window. Including source and drawing rarity decorations.
+/// Both are drawn from local json files.
+/// Based on Price Insight's implementation.
 /// </summary>
 public sealed unsafe class ItemTooltip : IDisposable
 {
-    // The game's internal name for the item tooltip window ("addon"), not this plugin's name.
-    private const string TooltipAddonName = "ItemDetail";
-
-    private const uint SourceNodeId = 32613;
-
-    private const uint ItemNameNodeId = 33;
-    private const uint ItemIconNodeId = 32; // icon component, left of the name
+    private const string TooltipAddonName = "ItemDetail"; // The game's internal name for the item tooltip window ("addon"), not this plugin's name.
+    private const uint SourceNodeId = 32613; // Unique Id for the "source" text we're drawing so it can be referenced and updated later
+    private const uint ItemNameNodeId = 33; // node id for the item name in the tooltip
+    private const uint ItemIconNodeId = 32; // node id icon component, left of the name
 
     // Space between the Source line / icon and the rarity bar.
     private const float BarGap = 3;
@@ -37,7 +36,7 @@ public sealed unsafe class ItemTooltip : IDisposable
     // Rarity bar + bracket frame (KamiToolKit nodes).
     private readonly RarityDecorations decorations = new();
 
-    // Pushes game nodes down to make room for our content, and puts them back before each refresh.
+    // Pushes game nodes down to make room for ours, and puts them back before each refresh.
     private readonly TooltipLayout layout = new();
 
     // DEBUG: set by "/wdigt dump". The next tooltip refresh writes all its nodes to /xllog, then this resets.

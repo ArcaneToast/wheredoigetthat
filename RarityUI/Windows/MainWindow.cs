@@ -67,7 +67,7 @@ public class MainWindow : Window, IDisposable
         ImGui.TextWrapped("Comes from duty: to be implemented maybe with garland tools or something idk");
     }
 
-    /// <summary>Icon on the left; name, Source • Rarity and description on the right.</summary>
+    /// <summary>Icon on the left; Name, Source, Rarity and description on the right.</summary>
     private void DrawHeader(Item item, ItemSourceInfo? info, float scale)
     {
         var icon = Plugin.TextureProvider.GetFromGameIcon(new GameIconLookup(item.Icon, isHq)).GetWrapOrEmpty();

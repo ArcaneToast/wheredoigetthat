@@ -14,6 +14,8 @@ public class Configuration : IPluginConfiguration
     public bool ShowSourceLine { get; set; } = true;        // cyan "Source: ..." line under the item name
     public bool ShowRarityDecorations { get; set; } = true; // rarity bar + bracket frame
 
+    public bool ShowLootWindowRarity { get; set; } = true; // Enable/disable the rarity functionality on loot windows
+
     public void Save()
     {
         Plugin.PluginInterface.SavePluginConfig(this);
