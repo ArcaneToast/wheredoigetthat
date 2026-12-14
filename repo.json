@@ -17,13 +17,13 @@
     "LoadSync": false,
     "CanUnloadAsync": false,
     "LoadPriority": 0,
-    "IconUrl": "https://raw.githubusercontent.com/ArcaneToast/wheredoigetthat/master/Data/rarityui.png",
     "Punchline": "What is this rare item and where do I find it?",
     "AcceptsFeedback": true,
     "DownloadLinkInstall": "https://github.com/ArcaneToast/wheredoigetthat/releases/download/v0.0.3.1/latest.zip",
     "DownloadLinkUpdate": "https://github.com/ArcaneToast/wheredoigetthat/releases/download/v0.0.3.1/latest.zip",
     "DownloadLinkTesting": "https://github.com/ArcaneToast/wheredoigetthat/releases/download/v0.0.3.1/latest.zip",
-    "LastUpdate": 1797292405,
+    "IconUrl": "https://raw.githubusercontent.com/ArcaneToast/wheredoigetthat/master/Data/rarityui.png",
+    "LastUpdate": 1797292691,
     "IsTestingExclusive": false
   }
 ]
