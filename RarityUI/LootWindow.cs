@@ -121,7 +121,8 @@ public sealed unsafe class LootWindow : IDisposable
 
         // ---- CONFIG CHECK: "Show rarity in the loot window" + icon shape (see Configuration.cs)
         var config = plugin.Configuration;
-        if (!config.ShowLootWindowRarity || config.LootIconShape != LootIconShape.Brackets)
+        if (!config.ShowLootWindowRarity || config.LootIconFilter == LootIconFilter.Off
+            || config.LootIconShape != LootIconShape.Brackets)
         {
             HideAll();
             return;
@@ -155,6 +156,14 @@ public sealed unsafe class LootWindow : IDisposable
             if (info == null)
             {
                 row.Hide(); // not in eorzeadatabase.json
+                continue;
+            }
+
+            // ---- CONFIG CHECK: "Show brackets on" = Superb or higher only (see Configuration.LootIconFilter)
+            if (config.LootIconFilter == LootIconFilter.SuperbOrHigher
+                && (rareDropMinTier == null || info.RarityTier < rareDropMinTier))
+            {
+                row.Hide();
                 continue;
             }
 

@@ -59,21 +59,42 @@ public class ConfigWindow : Window, IDisposable
         }
         HelpText("Marks each item in the Need / Greed / Pass window with its rarity colour, without hovering it.");
 
-        // Sub-options: icon shape, sound on/off, which sound. All greyed out while the feature is off.
+        // Sub-options: which items get brackets, icon shape, sound on/off, which sound.
+        // All greyed out while the feature is off.
         ImGui.Indent();
         using (ImRaii.Disabled(!showLoot))
         {
             ImGui.SetNextItemWidth(150);
-            using (var combo = ImRaii.Combo("Icon shape", ShapeName(configuration.LootIconShape)))
+            using (var filterCombo = ImRaii.Combo("Show brackets on", FilterName(configuration.LootIconFilter)))
             {
-                if (combo)
+                if (filterCombo)
                 {
-                    foreach (var shape in Enum.GetValues<LootIconShape>())
+                    foreach (var filter in Enum.GetValues<LootIconFilter>())
                     {
-                        if (ImGui.Selectable(ShapeName(shape), shape == configuration.LootIconShape))
+                        if (ImGui.Selectable(FilterName(filter), filter == configuration.LootIconFilter))
                         {
-                            configuration.LootIconShape = shape;
+                            configuration.LootIconFilter = filter;
                             configuration.Save();
+                        }
+                    }
+                }
+            }
+            HelpText("Which loot window items get rarity brackets around their icon. The sound below has its own setting.");
+
+            using (ImRaii.Disabled(configuration.LootIconFilter == LootIconFilter.Off))
+            {
+                ImGui.SetNextItemWidth(150);
+                using (var combo = ImRaii.Combo("Icon shape", ShapeName(configuration.LootIconShape)))
+                {
+                    if (combo)
+                    {
+                        foreach (var shape in Enum.GetValues<LootIconShape>())
+                        {
+                            if (ImGui.Selectable(ShapeName(shape), shape == configuration.LootIconShape))
+                            {
+                                configuration.LootIconShape = shape;
+                                configuration.Save();
+                            }
                         }
                     }
                 }
@@ -118,6 +139,15 @@ public class ConfigWindow : Window, IDisposable
         }
         ImGui.Unindent();
     }
+
+    /// <summary>Display name for each "Show brackets on" option in the dropdown.</summary>
+    private static string FilterName(LootIconFilter filter) => filter switch
+    {
+        LootIconFilter.AllItems => "All items",
+        LootIconFilter.SuperbOrHigher => "Superb or higher",
+        LootIconFilter.Off => "None",
+        _ => filter.ToString(),
+    };
 
     /// <summary>Display name for each loot icon shape in the dropdown.</summary>
     private static string ShapeName(LootIconShape shape) => shape switch
