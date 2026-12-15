@@ -23,6 +23,8 @@ public class MainWindow : Window, IDisposable
     private static readonly Vector4 SourceColour = new(0f, 1f, 1f, 1f);            // same cyan as the tooltip
     private static readonly Vector4 UnlitSegmentColour = new(0.25f, 0.25f, 0.25f, 1f);
     private static readonly Vector4 BarBackgroundColour = new(0.12f, 0.13f, 0.2f, 1f);
+    private static readonly Vector4 InfoLineBackgroundColour = new(0.15f, 0.15f, 0.15f, 1f); // dark grey band behind the level line
+    private const float InfoLinePadding = 4;  // space above / below the text inside the grey band
 
     // Garland Tools "Source" section
     private const float SourceIconSize = 32;       // quest genre / duty icons
@@ -86,6 +88,7 @@ public class MainWindow : Window, IDisposable
         ImGui.Spacing();
         DrawRarityBar(info, scale);
         ImGui.Spacing();
+        DrawInfoLine(item, scale);
 
         // ---- Acquisition details from Garland Tools
         DrawGarlandSources(scale);
@@ -139,6 +142,43 @@ public class MainWindow : Window, IDisposable
         ImGui.PopTextWrapPos();
 
         ImGui.EndGroup();
+    }
+
+    /// <summary>
+    /// "Level 100 • Item Level 730 • Gunbreaker's Arm", centred on a full-width dark grey band.
+    /// Level and item level only for gear; any part that's missing is left out, and the line is skipped if all are.
+    /// </summary>
+    private static void DrawInfoLine(Item item, float scale)
+    {
+        var parts = new List<string>();
+        var isGear = item.EquipSlotCategory.RowId != 0; // only equippable items show levels in-game
+        if (isGear && item.LevelEquip > 0)
+            parts.Add($"Level {item.LevelEquip}");
+        if (isGear && item.LevelItem.RowId > 0)
+            parts.Add($"Item Level {item.LevelItem.RowId}");
+        var category = item.ItemUICategory.ValueNullable?.Name.ExtractText();
+        if (!string.IsNullOrEmpty(category))
+            parts.Add(category);
+        if (parts.Count == 0)
+            return;
+
+        var text = string.Join(" \u2022 ", parts);
+        var start = ImGui.GetCursorScreenPos();
+        var width = ImGui.GetContentRegionAvail().X;
+        var padding = InfoLinePadding * scale;
+        var textSize = ImGui.CalcTextSize(text);
+        var bandHeight = textSize.Y + padding * 2;
+
+        // Background band across the whole width, then the text centred on it
+        ImGui.GetWindowDrawList().AddRectFilled(start, start + new Vector2(width, bandHeight),
+                                                ImGui.GetColorU32(InfoLineBackgroundColour));
+        ImGui.SetCursorScreenPos(start + new Vector2(Math.Max(0, (width - textSize.X) / 2), padding));
+        ImGui.TextUnformatted(text);
+
+        // Move the cursor below the band so the next section starts after it
+        ImGui.SetCursorScreenPos(start);
+        ImGui.Dummy(new Vector2(width, bandHeight));
+        ImGui.Spacing();
     }
 
     /// <summary>Full-width band with 7 segments; tier N lights N+1 segments in the rarity colour.</summary>
