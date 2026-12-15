@@ -3,6 +3,8 @@
 A plugin for Dalamud that shows where items can be acquired and their rarity, inspired by WildStars item tooltips.
 
 <img width="394" height="204" alt="image" src="https://github.com/user-attachments/assets/d89cbdc6-6fe2-4d34-a0e4-d9d4190a9b93" />
+<img width="518" height="370" alt="image" src="https://github.com/user-attachments/assets/9f098845-3fc2-4a50-8f21-a56dd452de39" />
+
 
 ## Purpose
 * Item tooltips will show a generic source for the item, assisting the player in identifying the type of content an item is from at a glance
