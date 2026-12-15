@@ -34,6 +34,8 @@ public sealed class Plugin : IAsyncDalamudPlugin
     [PluginService] internal static IContextMenu ContextMenu { get; private set; } = null!;
     // GameConfig lets us read the game's sound settings (Master / System Sounds volume) for the loot sound.
     [PluginService] internal static IGameConfig GameConfig { get; private set; } = null!;
+    // ChatGui lets debug commands confirm in chat that they ran.
+    [PluginService] internal static IChatGui ChatGui { get; private set; } = null!;
 
     private const string CommandName = "/wdigt";
 
@@ -127,8 +129,7 @@ public sealed class Plugin : IAsyncDalamudPlugin
             case "dumploot":
                 if (LootWindow == null)
                     return;
-                LootWindow.DumpNextUpdate = true;
-                Log.Information("Open a treasure coffer: the loot window's rows will be written to /xllog.");
+                LootWindow.RequestDump();
                 break;
 
             default:

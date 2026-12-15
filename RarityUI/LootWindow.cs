@@ -17,7 +17,7 @@ namespace RarityUI;
 /// How the loot window is built:
 ///  - AddonNeedGreed.Items[i] holds the data for loot slot i (ItemId, +1,000,000 when HQ). NumItems = how many.
 ///  - Node 6 is a list component. Each visible row is a "list item renderer" (a component of its own) that
-///    contains an icon component (the item thumbnail), the item name, and the roll status.
+///    is a 48x48 slot holding the item picture (image node 13) and its roll status.
 ///  - Renderers are REUSED when the list scrolls, so our nodes belong to a renderer, not to a loot slot,
 ///    and every update re-colours each renderer for whatever item it is showing right now.
 ///
@@ -39,9 +39,11 @@ public sealed unsafe class LootWindow : IDisposable
     // The list component holding the item rows.
     private const uint ItemListNodeId = 6;
 
-    // Where we assume the icon is (row coordinates) if no icon component is found in the row.
-    // Tune with "/wdigt dumploot" if needed.
-    private static readonly Vector4 FallbackIconRect = new(12, 8, 40, 40); // x, y, width, height
+    // The item picture inside each row (an image node), found with "/wdigt dumploot".
+    private const uint IconImageNodeId = 13;
+
+    // Where the picture is (row coordinates) if node 13 is missing: from the same dump.
+    private static readonly Vector4 FallbackIconRect = new(4, 5, 40, 40); // x, y, width, height
 
     // The [ ] brackets around each icon (drawn by BracketFrame, same style as the tooltip's frame).
     private const float BracketThickness = 2; // line width
@@ -125,15 +127,15 @@ public sealed unsafe class LootWindow : IDisposable
             return;
         }
 
-        var list = GetItemList(addon);
-        if (list == null)
-            return;
-
         if (DumpNextUpdate)
         {
             DumpNextUpdate = false;
-            DumpRows(addon, list);
+            Dump(addon);
         }
+
+        var list = GetItemList(addon);
+        if (list == null)
+            return;
 
         // Renderers we decorate this pass; any others (scrolled away / empty rows) get hidden afterwards.
         var touched = new HashSet<nint>();
@@ -227,48 +229,68 @@ public sealed unsafe class LootWindow : IDisposable
     // ---------------------------------------------------------------- finding the icon
 
     /// <summary>
-    /// The item thumbnail's rectangle (x, y, width, height) in the row's own coordinates:
-    /// the first visible icon component in the row, or FallbackIconRect if there isn't one.
+    /// The item picture's rectangle (x, y, width, height) in the row's own coordinates, or FallbackIconRect if
+    /// the picture node isn't there. Each row is a 48x48 slot; the picture is image node 13, inside a container
+    /// (node 10) that sits at -8,-8, so its row position is its own offset plus the container's.
     /// </summary>
     private static Vector4 FindIconRect(AtkComponentListItemRenderer* renderer)
     {
-        var icon = FindIconNode(renderer);
-        if (icon == null)
+        var icon = renderer->UldManager.SearchNodeById(IconImageNodeId);
+        if (icon == null || icon->Type != NodeType.Image)
             return FallbackIconRect;
 
-        // The icon may sit inside a container, so add up positions until we reach the row's root.
-        var root = renderer->UldManager.RootNode;
-        float x = 0, y = 0;
-        for (var n = icon; n != null && n != root; n = n->ParentNode)
-        {
-            x += n->X;
-            y += n->Y;
-        }
+        // Node 13's position is relative to its container (node 10); add the container's offset to get row
+        // coordinates. Only one level: going further up climbs out of the row into the list and the window.
+        var container = icon->ParentNode;
+        var x = icon->X + (container != null ? container->X : 0);
+        var y = icon->Y + (container != null ? container->Y : 0);
         return new Vector4(x, y, icon->Width * icon->ScaleX, icon->Height * icon->ScaleY);
-    }
-
-    private static AtkResNode* FindIconNode(AtkComponentListItemRenderer* renderer)
-    {
-        var manager = &renderer->UldManager;
-        for (var i = 0; i < manager->NodeListCount; i++)
-        {
-            var n = manager->NodeList[i];
-            if (n == null || (ushort)n->Type < 1000 || !n->NodeFlags.HasFlag(NodeFlags.Visible))
-                continue; // component nodes have type ids >= 1000
-
-            var component = ((AtkComponentNode*)n)->Component;
-            if (component != null && component->GetComponentType() == ComponentType.Icon)
-                return n;
-        }
-        return null;
     }
 
     // ---------------------------------------------------------------- debug
 
-    /// <summary>DEBUG: log the loot data and every node in each visible row to /xllog.</summary>
+    /// <summary>
+    /// DEBUG ("/wdigt dumploot"): dump now if the loot window is open, otherwise on its next update.
+    /// Tells the player in chat either way.
+    /// </summary>
+    public void RequestDump()
+    {
+        var addon = (AddonNeedGreed*)Plugin.GameGui.GetAddonByName(LootAddonName, 1).Address;
+        if (addon != null && addon->AtkUnitBase.IsVisible)
+        {
+            Dump(addon);
+            return;
+        }
+
+        DumpNextUpdate = true;
+        Plugin.ChatGui.Print("[WDIGT] Open a treasure coffer: the loot window will be written to /xllog.");
+    }
+
+    /// <summary>DEBUG: log the loot window's own nodes, then the loot data and every node in each visible row.</summary>
+    private static void Dump(AddonNeedGreed* addon)
+    {
+        var unitBase = &addon->AtkUnitBase;
+        Plugin.Log.Information($"---- {LootAddonName} window nodes ({unitBase->UldManager.NodeListCount}) scale={unitBase->Scale} ----");
+        for (var i = 0; i < unitBase->UldManager.NodeListCount; i++)
+        {
+            var n = unitBase->UldManager.NodeList[i];
+            if (n != null)
+                Plugin.Log.Information($"  id={n->NodeId} type={n->Type} x={n->X} y={n->Y} w={n->Width} h={n->Height}");
+        }
+
+        var list = GetItemList(addon);
+        if (list == null)
+            Plugin.Log.Information($"  node {ItemListNodeId} is not a list component: no rows to dump.");
+        else
+            DumpRows(addon, list);
+
+        Plugin.Log.Information("---- end of dump ----");
+        Plugin.ChatGui.Print("[WDIGT] Loot window written to /xllog.");
+    }
+
     private static void DumpRows(AddonNeedGreed* addon, AtkComponentList* list)
     {
-        Plugin.Log.Information($"---- {LootAddonName} dump: {addon->NumItems} items ----");
+        Plugin.Log.Information($"---- {LootAddonName} rows: {addon->NumItems} items ----");
         var count = Math.Min(addon->NumItems, addon->Items.Length);
         for (var i = 0; i < count; i++)
         {
@@ -284,7 +306,7 @@ public sealed unsafe class LootWindow : IDisposable
             var icon = FindIconRect(renderer);
             Plugin.Log.Information(
                 $"item {i}: id={item.ItemId} row x={owner->X} y={owner->Y} w={owner->Width} h={owner->Height} " +
-                $"icon={(FindIconNode(renderer) != null ? "found" : "FALLBACK")} at {icon}");
+                $"icon={(renderer->UldManager.SearchNodeById(IconImageNodeId) != null ? "found" : "FALLBACK")} at {icon}");
             for (var j = 0; j < renderer->UldManager.NodeListCount; j++)
             {
                 var n = renderer->UldManager.NodeList[j];
@@ -299,7 +321,6 @@ public sealed unsafe class LootWindow : IDisposable
                     $"    id={n->NodeId} type={n->Type} parent={parentId} x={n->X} y={n->Y} w={n->Width} h={n->Height}{visible}{text}");
             }
         }
-        Plugin.Log.Information("---- end of dump ----");
     }
 
     // ---------------------------------------------------------------- cleanup
