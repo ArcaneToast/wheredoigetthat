@@ -38,6 +38,8 @@ public sealed class ItemContextMenu : IDisposable
     ///  - inventory items (bags, armoury, saddlebag, retainer): Dalamud gives us the item directly
     ///  - item links in chat: the chat log remembers which linked item was right-clicked
     ///  - glamour dresser / plates / armoire / Try On: the item whose tooltip is showing
+    ///  - examining another player: the gear slot that was right-clicked
+    ///  - market board item search and listings: the row / item that was right-clicked
     /// Anything else (players, chat text, empty slots...) gets no entry.
     /// </summary>
     private void OnContextMenuOpened(IMenuOpenedArgs args)
@@ -64,9 +66,20 @@ public sealed class ItemContextMenu : IDisposable
     /// <summary>The raw item id this right-click menu is for, or 0 if it isn't an item menu.</summary>
     private static unsafe uint GetContextMenuItemId(IMenuOpenedArgs args)
     {
+        // Windows that keep the right-clicked item in their own agent. Checked first, whatever kind of
+        // menu Dalamud reports, because these windows don't hand Dalamud a usable inventory slot.
+        switch (args.AddonName)
+        {
+            case "CharacterInspect":
+                return GetInspectItemId();
+            case "ItemSearch":
+            case "ItemSearchResult":
+                return GetMarketBoardItemId(args.AddonName);
+        }
+
         switch (args.Target)
         {
-            case MenuTargetInventory { TargetItem: { } item }:
+            case MenuTargetInventory { TargetItem: { } item } when item.BaseItemId != 0:
                 return item.IsHq ? ItemUtil.GetRawId(item.BaseItemId, ItemKind.Hq) : item.BaseItemId;
 
             // Item link in chat. A player's name in chat uses the same menu, so skip it when a player is targeted.
@@ -80,6 +93,48 @@ public sealed class ItemContextMenu : IDisposable
             default:
                 return 0;
         }
+    }
+
+    /// <summary>
+    /// Examine window (inspecting another player): the agent remembers which gear slot was right-clicked.
+    /// Falls back to the item whose tooltip is showing.
+    /// </summary>
+    private static unsafe uint GetInspectItemId()
+    {
+        var agent = AgentInspect.Instance();
+        if (agent != null)
+        {
+            var items = agent->Items;
+            var slot = agent->SelectedItemSlot;
+            if (slot >= 0 && slot < items.Length && items[slot].ItemId != 0)
+                return items[slot].ItemId;
+        }
+
+        return (uint)Plugin.GameGui.HoveredItem;
+    }
+
+    /// <summary>
+    /// Market board. In the item search list the agent stores the index of the right-clicked row; on the
+    /// listings page for one item it stores that item. Falls back to the item whose tooltip is showing.
+    /// </summary>
+    private static unsafe uint GetMarketBoardItemId(string addonName)
+    {
+        var agent = AgentItemSearch.Instance();
+        if (agent != null)
+        {
+            if (addonName == "ItemSearchResult" && agent->ResultItemId != 0)
+                return agent->ResultItemId;
+
+            var index = agent->ContextItemIndex;
+            if (index < agent->ListingPageItemCount && index < agent->ListingPageItemIds.Length)
+            {
+                var id = agent->ListingPageItemIds[index];
+                if (id != 0)
+                    return id;
+            }
+        }
+
+        return (uint)Plugin.GameGui.HoveredItem;
     }
 
     public void Dispose() => Plugin.ContextMenu.OnMenuOpened -= OnContextMenuOpened;
