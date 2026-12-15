@@ -3,7 +3,7 @@
     "Author": "arcanerain",
     "Name": "Where Do I Get That?",
     "InternalName": "RarityUI",
-    "AssemblyVersion": "0.0.3.1",
+    "AssemblyVersion": "0.0.3.3",
     "Description": "Shows the source of items and a custom rarity in tooltips. Right click an item to view where the item comes from.",
     "ApplicableVersion": "any",
     "RepoUrl": "https://github.com/ArcaneToast/wheredoigetthat",
@@ -19,11 +19,11 @@
     "LoadPriority": 0,
     "Punchline": "What is this rare item and where do I find it?",
     "AcceptsFeedback": true,
-    "DownloadLinkInstall": "https://github.com/ArcaneToast/wheredoigetthat/releases/download/v0.0.3.1/latest.zip",
-    "DownloadLinkUpdate": "https://github.com/ArcaneToast/wheredoigetthat/releases/download/v0.0.3.1/latest.zip",
-    "DownloadLinkTesting": "https://github.com/ArcaneToast/wheredoigetthat/releases/download/v0.0.3.1/latest.zip",
+    "DownloadLinkInstall": "https://github.com/ArcaneToast/wheredoigetthat/releases/download/v0.0.3.3/latest.zip",
+    "DownloadLinkUpdate": "https://github.com/ArcaneToast/wheredoigetthat/releases/download/v0.0.3.3/latest.zip",
+    "DownloadLinkTesting": "https://github.com/ArcaneToast/wheredoigetthat/releases/download/v0.0.3.3/latest.zip",
     "IconUrl": "https://raw.githubusercontent.com/ArcaneToast/wheredoigetthat/master/Data/rarityui.png",
-    "LastUpdate": 1797292691,
+    "LastUpdate": 1797297663,
     "IsTestingExclusive": false
   }
 ]
