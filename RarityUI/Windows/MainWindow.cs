@@ -89,6 +89,23 @@ public class MainWindow : Window, IDisposable
 
         // ---- Acquisition details from Garland Tools
         DrawGarlandSources(scale);
+
+        // ---- Our own note about the item, from eorzeadatabase.json
+        DrawCustomComment(info);
+    }
+
+    /// <summary>"Custom Comment" heading (same gold as the Source heading) + the item's customComment. Hidden if empty.</summary>
+    private static void DrawCustomComment(ItemSourceInfo? info)
+    {
+        if (string.IsNullOrWhiteSpace(info?.Comment))
+            return;
+
+        ImGui.Spacing();
+        ImGui.Separator();
+        ImGui.TextColored(SectionTitleColour, "Custom Comment");
+        ImGui.PushTextWrapPos(0); // wrap at the window's right edge
+        ImGui.TextUnformatted(info.Comment);
+        ImGui.PopTextWrapPos();
     }
 
     /// <summary>Icon on the left; Name, Source, Rarity and description on the right.</summary>

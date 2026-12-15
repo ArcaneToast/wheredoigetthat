@@ -13,7 +13,8 @@ public sealed record ItemSourceInfo(
     string SourceName,
     string RarityName,
     int RarityTier,        // 0 = Inferior ... 6 = Artifact (the id in rarity.json)
-    Vector4 RarityColour); // RGBA 0-1, parsed from rarity.json's hex colour
+    Vector4 RarityColour,  // RGBA 0-1, parsed from rarity.json's hex colour
+    string? Comment);      // eorzeadatabase.json "customComment"; null/empty = none (shown in the item window)
 
 /// <summary>
 /// Loads eorzeadatabase.json, genericsources.json and rarity.json once on startup
@@ -64,7 +65,8 @@ public sealed class EdbLookup
                 sourceName,
                 rarity?.RarityName ?? "",
                 int.TryParse(item.Rarity, out var tier) ? tier : 0,
-                ParseHexColour(rarity?.Colour));
+                ParseHexColour(rarity?.Colour),
+                item.CustomComment);
         }
 
         Plugin.Log.Information($"Loaded {items.Count} items from eorzeadatabase.json");
@@ -133,6 +135,7 @@ public sealed class EdbLookup
         [JsonPropertyName("itemId")] public string ItemId { get; set; } = "";
         [JsonPropertyName("rarity")] public string? Rarity { get; set; }
         [JsonPropertyName("source")] public string? Source { get; set; }
+        [JsonPropertyName("customComment")] public string? CustomComment { get; set; }
     }
 
     private sealed class GenericSourcesFile
