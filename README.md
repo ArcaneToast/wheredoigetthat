@@ -8,20 +8,19 @@ A plugin for Dalamud that shows where items can be acquired and their rarity, in
 * Item tooltips will show a generic source for the item, assisting the player in identifying the type of content an item is from at a glance
 * Players can open a context menu by right clicking an item to view more detailed information on how to acquire said item, such as the duty required to obtain it
 * New item rarities beyond the standard game to highlight what's truly "rare"
-* Future: By default the game won't identify the name of the quest/duty if you are not at-level for it to avoid spoilers.
+* Loot windows will notify the player of rare drops worth rolling on
 
 ### Items have the additional rarities
 
   * Inferior
   * Average
   * Good
-  * Excellent - Some efford needed
-  * Superb - Relics/High end content/ hard to acquire
-  * Legendary - Ultimate/ Very rare items
-  * Artifact - Legacy/Ultra rare items
+  * Excellent
+  * Superb
+  * Legendary
+  * Artifact
   
   Rarity will be colour coded as borders around item tooltips
-  Future: Coloured rarity icon on item thumbnails in loot windows + sound effect
 
 ## Wishlist
 
@@ -30,10 +29,10 @@ A plugin for Dalamud that shows where items can be acquired and their rarity, in
 
 ## Installation
 
-TBA
+Add the custom repo url into the experimental tab in /xlplugins "https://raw.githubusercontent.com/ArcaneToast/wheredoigetthat/master/repo.json"
+Please note this plugin is still under development and may have issues. Please feel free to raise issues on this repository.
 
 
-
-Based on the implementation of Price Insight
+Based on the implementation of Price Insight. This plugin utilises KamiToolKit and NAudio.
 
 eorzeadatabase updated for Patch 7.58
