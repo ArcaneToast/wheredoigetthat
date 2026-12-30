@@ -1,0 +1,66 @@
+{
+    "_help": [
+        "Rules used by Tools/update_eorzeadatabase.py. Edit freely and rerun the script.",
+        "Rarity ids are in Data/rarity.json (0 Inferior, 1 Average, 2 Good, 3 Excellent, 4 Superb, 5 Legendary, 6 Artifact).",
+        "Source ids are in Data/genericsources.json.",
+        "source_priority: when an item has several sources, the first one in this list wins.",
+        "non_gear_first: for items that are not gear (materials, minions, furniture...), these sources are tried first.",
+        "rarity_by_source: the starting rarity for each source. The script then adjusts it (see the script's docstring).",
+        "name_rules: checked top to bottom, first match wins. 'match' is a regular expression on the item name.",
+        "  Set 'source', 'rarity' and/or 'comment' to force them. Add a line here for each new job artifact (AF) set,",
+        "  e.g. { \"match\": \"^Caballarius \", \"source\": \"0\", \"rarity\": \"2\" }.",
+        "currency_sources: items bought with a currency whose name matches get that source.",
+        "min_rarity_by_game_rarity: optional floor for gear from the game's own colour, e.g. {\"3\": \"3\"} (blue -> at least Excellent). Empty = ignore it.",
+        "relic_tool_families: crafting/gathering tools whose name matches are relic tools (Relic Quest, Superb).",
+        "af_levels: equip levels of job artifact (AF) armour. Single-job armour at these levels from a vendor, quest,",
+        "  tomestones, dungeon or Extreme trial becomes Job Artifact Gear. Add the next one for each expansion.",
+        "mount_min_rarity_sources: mounts from these sources are at least Superb.",
+        "field_op_fate_maps: map ids of field operation zones. FATE drops there count as Field Operation, not FATE.",
+        "  414-515 Eureka, 606/665 Bozja/Zadnor, 967 Occult Crescent. Add the new zone's map id when a new field operation comes out.",
+        "move_existing: the only rules that change items already in the database. An item whose source is in 'from',",
+        "  that has no custom comment and is now sold for a currency matching 'currency', gets source 'to' (rarity is kept). gear_only limits it to gear.",
+        "  Used for old tomestone gear that later moves to the hunt vendors (Centurio Seals, Allied Seals, Sacks of Nuts).",
+        "currency_sources also lists the field operation currencies (Eureka, Bozja, Occult Crescent): add new ones there."
+    ],
+    "source_priority": ["20", "10", "9", "6", "8", "27", "11", "14", "16", "17", "5", "4", "21", "22", "28", "12", "26", "15", "18", "1", "7", "25", "2", "23", "24", "3", "13", "19", "-1"],
+    "non_gear_first": ["2", "23", "7"],
+    "rarity_by_source": {
+        "-1": "1", "0": "2", "1": "2", "2": "1", "3": "2", "4": "2", "5": "2", "6": "3", "7": "2", "8": "3", "9": "4",
+        "10": "5", "11": "3", "12": "3", "13": "4", "14": "4", "15": "2", "16": "3", "17": "3", "18": "3",
+        "19": "4", "20": "4", "21": "3", "22": "2", "23": "0", "24": "2", "25": "2", "26": "2", "27": "3", "28": "2"
+    },
+    "min_rarity_by_game_rarity": {},
+    "relic_tool_families": "^(Augmented )?(Skysteel|Dragonsung|Skybuilders'|Splendorous|Crystalline|Chora-Zoi's|Brilliant|Vrandtic Visionary's|Lodestar|Resplendent) |^Cosmic .* Prototype",
+    "af_levels": [89, 99, 109],
+    "mount_min_rarity_sources": ["6", "9", "15", "16", "17", "27"],
+    "field_op_fate_maps": [414, 467, 484, 515, 606, 665, 967],
+    "currency_sources": [
+        { "match": "^Irregular Tomestone", "source": "26" },
+        { "match": "^(Centurio Seal|Allied Seal|Sack of Nuts)$", "source": "28" },
+        { "match": "Tomestone", "source": "12" },
+        { "match": "^(Wolf Mark|Trophy Crystal)$", "source": "21" },
+        { "match": "^MGP$", "source": "22" },
+        { "match": "^AAC Illustrated: ", "source": "9" },
+        { "match": "^(Bozjan (Cluster|Coin|Silver Coin|Gold Coin|Platinum Coin|Mythril Coin)|(Anemos|Pagos|Pyros|Hydatos|Protean|Frosted Protean|Smoldering Protean) Crystal|Eureka Fragment|Hydatos Cluster)", "source": "17" },
+        { "match": "^(Enlightenment (Silver|Gold) (Piece|Obol)|Sanguinite|Arcane Amulet|(Waxing |Waning |Ecliptic )?Arcanite)$", "source": "17" }
+    ],
+    "move_existing": [
+        { "currency": "^(Centurio Seal|Allied Seal|Sack of Nuts)$", "from": ["12", "3"], "to": "28", "gear_only": true }
+    ],
+    "name_rules": [
+        { "match": "^Irregular Tomestone", "source": "26", "rarity": "1" },
+        { "match": "^Allagan Tomestone of (?!Frivolity)", "source": "-1", "rarity": "1" },
+        { "match": "^Legacy ", "rarity": "6" },
+        { "match": "(?i)^Cracked .*cluster$", "source": "3", "rarity": "2" },
+        { "match": "^Enlightenment (Silver|Gold) (Piece|Obol)$|^Arcane Amulet$", "source": "17", "rarity": "2" },
+        { "match": "^Bozjan (Coin|Silver Coin|Gold Coin|Platinum Coin|Mythril Coin)$", "source": "17", "rarity": "2" },
+        { "match": "^((Anemos|Pagos|Pyros|Hydatos) Crystal|(Frosted |Smoldering )?Protean Crystal)$", "source": "17", "rarity": "3" },
+        { "match": "^Augmented Hellhound ", "source": "21", "rarity": "5" },
+        { "match": "^Palazzo Diamond ", "source": "10", "rarity": "5" },
+        { "match": "(Runner's Plating|Runner's Secrets)", "source": "17", "rarity": "3" },
+        { "match": "^(Arcanaut's|Phantom Vision) .*\\+[23]$", "source": "17", "rarity": "4" },
+        { "match": "^(Arcanaut's|Phantom Vision) ", "source": "17", "rarity": "3" },
+        { "match": "^(Seeing Horde|.* of the Goddess)", "source": "7", "rarity": "3" },
+        { "match": "(Lockbox|^Forgotten Fragment of .*)$", "source": "17" }
+    ]
+}

@@ -115,6 +115,10 @@
         {
             "id": "27",
             "sourceName": "V&C Dungeon"
+        },
+        {
+            "id": "28",
+            "sourceName": "The Hunt"
         }
     ]
 }

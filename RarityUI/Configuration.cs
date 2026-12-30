@@ -18,6 +18,7 @@ public class Configuration : IPluginConfiguration
 
     // Loot window (NeedGreed). LootWindow reads these every frame the window is open, so changes apply immediately.
     public bool ShowLootWindowRarity { get; set; } = true;                    // Enable/disable the rarity functionality on loot windows
+    public LootIconFilter LootIconFilter { get; set; } = LootIconFilter.AllItems; // which items get the icon shape
     public LootIconShape LootIconShape { get; set; } = LootIconShape.Brackets; // what to draw around each item icon
     public bool PlayLootSound { get; set; } = true;                           // play a sound when a Superb+ item drops
     public int LootSoundEffect { get; set; } = LootSound.DefaultEffect;        // which sound: an id from LootSound.Options
@@ -26,6 +27,14 @@ public class Configuration : IPluginConfiguration
     {
         Plugin.PluginInterface.SavePluginConfig(this);
     }
+}
+
+/// <summary>Which loot window items get the icon shape (brackets). The sound has its own setting.</summary>
+public enum LootIconFilter
+{
+    AllItems = 0,       // every item that's in eorzeadatabase.json
+    SuperbOrHigher = 1, // only Superb, Legendary and Artifact items (same threshold as the sound)
+    Off = 2,            // no brackets at all
 }
 
 /// <summary>Shape drawn around each item's icon in the loot window. Add new shapes here, then handle them in LootWindow.</summary>

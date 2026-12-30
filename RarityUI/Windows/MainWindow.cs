@@ -132,7 +132,7 @@ public class MainWindow : Window, IDisposable
             ImGui.SameLine(0, 0);
             ImGui.TextUnformatted(" • ");
             ImGui.SameLine(0, 0);
-            ImGui.TextColored(info.RarityColour, info.RarityName);
+            ImGui.TextColored(info.RarityColour, $"Rarity: {info?.RarityName ?? "Unknown"}");
         }
 
         // In-game description (plain text; game formatting codes stripped).
