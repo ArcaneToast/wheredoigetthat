@@ -97,20 +97,37 @@ public sealed class ItemContextMenu : IDisposable
 
     /// <summary>
     /// Examine window (inspecting another player): the agent remembers which gear slot was right-clicked.
-    /// Falls back to the item whose tooltip is showing.
+    /// With glamour shown, the slot's tooltip is for the glamour item rather than the gear underneath, so
+    /// when the hovered item is that slot's glamour we use it. Otherwise we use the gear in the slot, and
+    /// fall back to the hovered item if the slot is empty.
     /// </summary>
     private static unsafe uint GetInspectItemId()
     {
+        var hovered = (uint)Plugin.GameGui.HoveredItem;
         var agent = AgentInspect.Instance();
-        if (agent != null)
+        if (agent == null)
+            return hovered;
+
+        var items = agent->Items;
+        var slot = agent->SelectedItemSlot;
+        if (slot < 0 || slot >= items.Length || items[slot].ItemId == 0)
+            return hovered;
+
+        var gearId = items[slot].ItemId;
+        if (hovered != 0)
         {
-            var items = agent->Items;
-            var slot = agent->SelectedItemSlot;
-            if (slot >= 0 && slot < items.Length && items[slot].ItemId != 0)
-                return items[slot].ItemId;
+            // Compare base ids: the hovered id and the agent's ids may differ only by the HQ offset.
+            var hoveredBase = ItemUtil.GetBaseId(hovered).ItemId;
+            var glamourId = items[slot].GlamourItemId;
+            var glamourItems = agent->GlamourItems;
+            var glamourSlotId = slot < glamourItems.Length ? glamourItems[slot].ItemId : 0;
+
+            if ((glamourId != 0 && ItemUtil.GetBaseId(glamourId).ItemId == hoveredBase) ||
+                (glamourSlotId != 0 && ItemUtil.GetBaseId(glamourSlotId).ItemId == hoveredBase))
+                return hovered;
         }
 
-        return (uint)Plugin.GameGui.HoveredItem;
+        return gearId;
     }
 
     /// <summary>
